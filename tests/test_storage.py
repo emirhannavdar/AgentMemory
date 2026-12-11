@@ -1,11 +1,14 @@
 import sqlite3
 from contextlib import closing
 
+import pytest
+
 from agentmemory.storage import (
     add_decision,
     get_decision,
     initialize_storage,
-    list_decision_revisions
+    list_decision_revisions,
+    archive_decision,
 )
 
 from agentmemory.storage import (
@@ -98,3 +101,55 @@ def test_first_update_preserves_original_decision_as_revision_one(tmp_path):
             }
         ]
         assert list_decision_revisions(connection, "project-b", decision_id) is None
+
+def test_archived_decision_is_hidden_from_get_but_keeps_history(tmp_path):
+    db_path = tmp_path / "memory.sqlite3"
+    project_id = "project-a"
+    original_title = "Use SQLite"
+    original_body = "Keep project memory local."
+
+    with closing(sqlite3.connect(db_path)) as connection:
+        initialize_storage(connection)
+        decision_id = add_decision(
+            connection,
+            project_id=project_id,
+            title=original_title,
+            body=original_body,
+        )
+        connection.commit()
+
+        update_decision(
+            connection,
+            project_id=project_id,
+            decision_id=decision_id,
+            title="Use SQLite with FTS5",
+            body="Index project decisions.",
+        )
+        assert get_decision(connection, project_id, decision_id) is not None
+
+        archive_decision(
+            connection,
+            project_id=project_id,
+            decision_id=decision_id,
+        )
+        connection.commit()
+
+    with closing(sqlite3.connect(db_path)) as connection:
+        assert get_decision(connection, project_id, decision_id) is None
+
+        with pytest.raises(LookupError):
+            update_decision(
+                connection,
+                project_id=project_id,
+                decision_id=decision_id,
+                title="Unexpected edit",
+                body="An archived decision should stay unchanged.",
+            )
+
+        assert list_decision_revisions(connection, project_id, decision_id) == [
+            {
+                "revision_number": 1,
+                "title": original_title,
+                "body": original_body,
+            }
+        ]

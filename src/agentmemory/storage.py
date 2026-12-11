@@ -25,14 +25,29 @@ def get_decision(
     project_id: str,
     decision_id: int,
 ) -> dict[str, int | str] | None:
-    row = connection.execute(
+    query = """
+        SELECT d.id, d.project_id, d.title, d.body
+        FROM decisions AS d
+        WHERE d.project_id = ? AND d.id = ?
+    """
+
+    archive_table = connection.execute(
         """
-        SELECT id, project_id, title, body
-        FROM decisions
-        WHERE project_id = ? AND id = ?
-        """,
-        (project_id, decision_id),
+        SELECT 1 FROM sqlite_schema
+        WHERE type = 'table' AND name = 'decision_archives'
+        """
     ).fetchone()
+
+    if archive_table is not None:
+        query += """
+            AND NOT EXISTS (
+                SELECT 1
+                FROM decision_archives AS a
+                WHERE a.project_id = d.project_id AND a.decision_id = d.id
+            )
+        """
+
+    row = connection.execute(query, (project_id, decision_id)).fetchone()
 
     if row is None:
         return None
@@ -44,52 +59,6 @@ def get_decision(
         "title": title,
         "body": body,
     }
-
-def update_decision(
-    connection: sqlite3.Connection,
-    *,
-    project_id: str,
-    decision_id: int,
-    title: str,
-    body: str,
-) -> bool:
-    connection.execute("BEGIN IMMEDIATE")
-
-    with connection:
-        archived = connection.execute(
-            """
-            INSERT INTO decision_revisions
-                (project_id, decision_id, revision_number, title, body)
-            SELECT
-                d.project_id,
-                d.id,
-                (
-                    SELECT COALESCE(MAX(r.revision_number), 0) + 1
-                    FROM decision_revisions AS r
-                    WHERE r.project_id = d.project_id
-                      AND r.decision_id = d.id
-                ),
-                d.title,
-                d.body
-            FROM decisions AS d
-            WHERE d.project_id = ? AND d.id = ?
-            """,
-            (project_id, decision_id),
-        )
-
-        if archived.rowcount == 0:
-            return False
-
-        connection.execute(
-            """
-            UPDATE decisions
-            SET title = ?, body = ?
-            WHERE project_id = ? AND id = ?
-            """,
-            (title, body, project_id, decision_id),
-        )
-
-    return True
 
 def update_decision(
     connection: sqlite3.Connection,
@@ -121,6 +90,11 @@ def update_decision(
                 d.body
             FROM decisions AS d
             WHERE d.project_id = ? AND d.id = ?
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM decision_archives AS a
+                  WHERE a.project_id = d.project_id AND a.decision_id = d.id
+              )
             """,
             (project_id, decision_id),
         )
@@ -162,3 +136,34 @@ def list_decision_revisions(
         for number, title, body in rows
         if number is not None
     ]
+
+def archive_decision(
+    connection: sqlite3.Connection,
+    *,
+    project_id: str,
+    decision_id: int,
+) -> None:
+    with connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO decision_archives (project_id, decision_id)
+            SELECT project_id, id
+            FROM decisions
+            WHERE project_id = ? AND id = ?
+            ON CONFLICT (project_id, decision_id) DO NOTHING
+            """,
+            (project_id, decision_id),
+        )
+
+        if cursor.rowcount == 0:
+            existing_archive = connection.execute(
+                """
+                SELECT 1
+                FROM decision_archives
+                WHERE project_id = ? AND decision_id = ?
+                """,
+                (project_id, decision_id),
+            ).fetchone()
+
+            if existing_archive is None:
+                raise LookupError("Decision not found.")

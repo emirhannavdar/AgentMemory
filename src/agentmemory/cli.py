@@ -10,6 +10,7 @@ from .storage import (
     initialize_storage,
     update_decision,
     list_decision_revisions,
+    archive_decision,
 )
 
 app = typer.Typer()
@@ -118,3 +119,29 @@ def history(
     for revision in revisions:
         typer.echo(f"Revision {revision['revision_number']}: {revision['title']}")
         typer.echo(revision["body"])
+
+@app.command()
+def archive(
+    db: Path = typer.Option(..., "--db", help="SQLite database path."),
+    project: str = typer.Option(..., "--project", help="Project ID."),
+    decision_id: int = typer.Option(..., "--id", min=1, help="Decision ID."),
+) -> None:
+    """Archive a decision and preserve its revision history."""
+    db_uri = f"{db.resolve().as_uri()}?mode=rw"
+
+    try:
+        with closing(sqlite3.connect(db_uri, uri=True)) as connection:
+            initialize_storage(connection)
+            archive_decision(
+                connection,
+                project_id=project,
+                decision_id=decision_id,
+            )
+    except LookupError:
+        typer.echo("Decision not found.", err=True)
+        raise typer.Exit(code=1)
+    except sqlite3.Error:
+        typer.echo("Could not archive the decision.", err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo(f"Archived decision {decision_id}")
