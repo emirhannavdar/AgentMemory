@@ -117,6 +117,32 @@ def test_rule_validation_and_matching():
     assert not matches(dict(field="age_days", value=1), item, None)
 
 
+def test_review_todos_example_matches_body_only():
+    spec = parse((EXAMPLES / "review-todos.toml").read_bytes())
+    assert spec["name"] == "review-todos"
+    assert spec["type"] == "health-rule"
+    rule = spec["rule"]
+    assert rule["severity"] == "info"
+    assert matches(rule, dict(
+        title="Review cache invalidation",
+        body="TODO: confirm the cache invalidation strategy.",
+        key=None,
+        commit=None,
+    ), None)
+    assert matches(rule, dict(
+        title="Review cache invalidation",
+        body="todo: confirm the cache invalidation strategy.",
+        key=None,
+        commit=None,
+    ), None)
+    assert not matches(rule, dict(
+        title="TODO: review cache invalidation",
+        body="The cache invalidation strategy has been confirmed.",
+        key=None,
+        commit=None,
+    ), None)
+
+
 def test_cli_template_lifecycle(memory):
     runner = CliRunner()
     opts = ["--project", memory.scope, "--db", str(memory.database)]

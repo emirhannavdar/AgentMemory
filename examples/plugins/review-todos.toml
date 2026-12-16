@@ -1,0 +1,11 @@
+version = 2
+name = "review-todos"
+type = "health-rule"
+description = "Find decision bodies that still contain TODO markers."
+
+[rule]
+field = "body"
+operator = "contains"
+value = "TODO"
+severity = "info"
+message = "Review this unfinished decision and resolve or remove the TODO."
