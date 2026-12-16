@@ -33,9 +33,9 @@ Time covers the scan call. Peak is Python allocation tracing, excluding native G
 | Which test references the module? | Static import candidate | `test_cache.py` |
 | Why was the change reverted? | Explicit reason or unknown | Reason unknown |
 
-All five expected signal sets matched with zero additional or missing values. The short fixture retained every record. These checks establish an import and possible test relationship, not runtime behavior or test success.
+At the 8,192-byte budget, all five expected signal sets matched with zero additional or missing values, and the short fixture retained every record. These checks establish an import and possible test relationship, not runtime behavior or test success.
 
-The three-commit fixture used **1,410 bytes** for Git patches, subjects and bodies plus current source, compared with **5,631 bytes** for the structured overview including citations. The tiny example costs **4,221 extra bytes**. The structured result omits arbitrary implementation details and full patches. No token savings or general precision claim follows from these examples.
+The three-commit fixture used **1,410 bytes** for Git patches, subjects and bodies plus current source, compared with **6,258 bytes** for the structured overview including citations at the 8,192-byte budget. The tiny example costs **4,848 extra bytes**. The structured result omits arbitrary implementation details and full patches. No token savings or general precision claim follows from these examples.
 
 ### Budget trade-off on the five-question fixture
 
