@@ -59,6 +59,38 @@ def _suffix_index(modules: list[dict], pkg_root: str) -> dict[str, list[str]]:
     return {k: sorted(v) for k, v in index.items()}
 
 
+def _relative_candidates(path: str, package: str, level: int, dotted: str, modules: dict) -> list[str]:
+    """Look up exact paths rather than recasting a relative import as a suffix."""
+    root = PurePosixPath(package)
+    parent = PurePosixPath(path).parent
+    if not parent.is_relative_to(root):
+        return []
+
+    def initializer(directory):
+        mod = modules.get(str(directory / "__init__.py"))
+        return mod is not None and mod["language"] == "Python" and mod["package"] == package
+
+    # An unmarked src directory is a source root, not an extra package segment.
+    src = root / "src"
+    if parent.is_relative_to(src) and not initializer(src):
+        root = src
+    up = level - 1
+    if up > len(parent.relative_to(root).parts):
+        return []
+    target_parent = parent.parents[up - 1] if up else parent
+    if target_parent == root and not initializer(root):
+        return []
+    target = target_parent.joinpath(*dotted.split("."))
+    paths = (str(target.with_suffix(".py")), str(target / "__init__.py"))
+    return [
+        candidate
+        for candidate in paths
+        if candidate in modules
+        and modules[candidate]["language"] == "Python"
+        and modules[candidate]["package"] == package
+    ]
+
+
 def _tarjan_sccs(nodes: list[str], adjacency: dict[str, list[str]]) -> list[list[str]]:
     index_counter = 0
     indices: dict[str, int] = {}
@@ -290,6 +322,7 @@ def build_graph(
             "package": pkg_root,
             "language": language,
             "imports": list(row.get("imports", [])),
+            "relative_imports": list(row.get("relative_imports", [])),
             "limitation": row.get("limitation", ""),
             "basis": "observed",
             "commit": commit_for(path, row.get("commit", head)),
@@ -457,6 +490,49 @@ def build_graph(
                     "path": path,
                     "target": imp,
                     "reason": "Unresolved import not matched to a scanned module, stdlib or manifest dependency",
+                    "basis": "inferred",
+                    "commit": mod["commit"],
+                }
+            )
+
+
+        # Names in `from .foo import bar` may be attributes; only `foo` is
+        # guaranteed to be a module. `from . import bar` names a possible submodule.
+        relative = sorted({
+            (ref["level"], ref["module"] or ref["name"]) for ref in mod["relative_imports"]
+        })
+        for level, dotted in relative:
+            if dotted == "*":
+                continue
+            imp = "." * level + dotted
+            matches = _relative_candidates(path, pkg, level, dotted, modules_by_path)
+            if len(matches) == 1:
+                if matches[0] != path:
+                    module_edges.append(
+                        {
+                            "kind": "module_edge",
+                            "package": pkg,
+                            "source": path,
+                            "target": matches[0],
+                            "module": imp,
+                            "via": "relative_import",
+                            "basis": "inferred",
+                            "commit": mod["commit"],
+                        }
+                    )
+                continue
+            unresolved.append(
+                {
+                    "kind": "unresolved",
+                    "scope": "module",
+                    "package": pkg,
+                    "path": path,
+                    "target": imp,
+                    "reason": (
+                        "Ambiguous relative import matches multiple files"
+                        if matches else "Relative import not matched inside the scanned package"
+                    ),
+                    **({"candidates": matches} if matches else {}),
                     "basis": "inferred",
                     "commit": mod["commit"],
                 }

@@ -13,10 +13,12 @@ from typer.testing import CliRunner
 from agentmemory._mcp.launch import server_args
 from agentmemory.cli import app
 from agentmemory.dashboard.data import Dashboard
+from agentmemory.git_intelligence import scan as scan_module, snapshots
 from agentmemory.git_intelligence.architecture.graph import MAX_CYCLE_VISITS, _latest_commits, find_cycles
 from agentmemory.git_intelligence.architecture.service import analyze
 from agentmemory.git_intelligence.reader import ScanError
 from agentmemory.git_intelligence.service import report as raw_report, scan
+from agentmemory.git_intelligence.source import python_source
 from agentmemory.project import resolve_git_project
 
 
@@ -123,6 +125,92 @@ def test_single_package_layers_entry_points_isolated_and_cli(project, monkeypatc
     cli = CliRunner().invoke(app, ["git", "architecture", "--db", str(project.database), "--json"])
     assert cli.exit_code == 0, cli.output
     assert json.loads(cli.stdout) == report
+
+def test_relative_imports_use_importing_package(project):
+    root = project.directory
+    put(root, "pkg/__init__.py", "from . import a\n")
+    put(root, "pkg/a.py", "from . import b as sibling\n")
+    put(root, "pkg/b.py", "from . import a\n")
+    put(root, "pkg/nested/main.py", "from ..shared import VALUE as v\nfrom .. import ambiguous, component\n")
+    put(root, "pkg/component/__init__.py", "")
+    put(root, "pkg/shared.py", "VALUE = 1\n")
+    put(root, "pkg/VALUE.py", "")
+    put(root, "pkg/ambiguous.py", "")
+    put(root, "pkg/ambiguous/__init__.py", "")
+    put(root, "pkg/invalid.py", "from .. import outside\nfrom . import absent\n")
+    put(root, "outside.py", "")
+    put(root, "other/b.py", "")
+    put(root, "other/shared.py", "")
+    put(root, "other/absent.py", "")
+    put(root, "apps/sample/pyproject.toml", '[project]\nname="sample"\n')
+    put(root, "apps/sample/src/sample/nested/mod.py", "from .. import local\nfrom ... import alien\n")
+    put(root, "apps/sample/src/sample/local.py", "")
+    put(root, "apps/sample/src/alien.py", "")
+    commit(root, "Add independent packages and a relative import cycle")
+    scan(project)
+
+    report = analyze(project)
+    edges = {(edge["source"], edge["target"]) for edge in by_kind(report, "module_edge")}
+    assert edges == {
+        ("pkg/__init__.py", "pkg/a.py"),
+        ("pkg/a.py", "pkg/b.py"),
+        ("pkg/b.py", "pkg/a.py"),
+        ("pkg/nested/main.py", "pkg/shared.py"),
+        ("pkg/nested/main.py", "pkg/component/__init__.py"),
+        ("apps/sample/src/sample/nested/mod.py", "apps/sample/src/sample/local.py"),
+    }
+    cycles = [cycle["nodes"] for cycle in by_kind(report, "cycle") if cycle["scope"] == "module"]
+    assert cycles == [["pkg/a.py", "pkg/b.py", "pkg/a.py"]]
+    unresolved = {(item["path"], item["target"]) for item in by_kind(report, "unresolved")}
+    assert unresolved == {
+        ("pkg/nested/main.py", "..ambiguous"),
+        ("pkg/invalid.py", "..outside"),
+        ("pkg/invalid.py", ".absent"),
+        ("apps/sample/src/sample/nested/mod.py", "...alien"),
+    }
+
+
+def test_python_parser_bounds_relative_evidence_and_keeps_absolute_imports():
+    relative = python_source("from . import b as sibling\nfrom ..shared import VALUE\nfrom shared import VALUE\n")
+    assert relative == {
+        "imports": ["shared"],
+        "relative_imports": [
+            {"level": 1, "module": "", "name": "b", "alias": "sibling"},
+            {"level": 2, "module": "shared", "name": "VALUE"},
+        ],
+    }
+    assert len(python_source("\n".join(f"from . import item{i}" for i in range(80)))["relative_imports"]) == 60
+
+
+def test_relative_imports_require_explicit_refresh_of_older_scans(project, monkeypatch):
+    root = project.directory
+    put(root, "pkg/a.py", "from . import b\n")
+    put(root, "pkg/b.py", "")
+    commit(root, "Add sibling modules")
+
+    # Seed the same checkout with a v3-style fact that dropped relative imports.
+    current_analyze = scan_module.analyze
+
+    def old_analyze(path, data):
+        fact = current_analyze(path, data)
+        fact.pop("relative_imports", None)
+        return fact
+
+    with monkeypatch.context() as legacy:
+        legacy.setattr(snapshots, "FORMAT", 3)
+        legacy.setattr(scan_module, "analyze", old_analyze)
+        scan(project)
+        assert not by_kind(analyze(project), "module_edge")
+
+    previous_db = project.database.read_bytes()
+    stale = analyze(project)
+    assert stale["state"] == "stale" and not stale["items"]
+    assert "Refresh this older scan" in stale["message"]
+    assert project.database.read_bytes() == previous_db
+    assert scan(project)["cached"] is False
+    edges = by_kind(analyze(project), "module_edge")
+    assert [(edge["source"], edge["target"]) for edge in edges] == [("pkg/a.py", "pkg/b.py")]
+    assert scan(project)["cached"] is True
 
 
 def test_multi_package_js_ts_and_python_with_package_drilldown(project, monkeypatch):

@@ -29,6 +29,7 @@ LANGUAGES = {
     ".sql": "SQL",
 }
 IDENT = re.compile(r"[\w.:/@-]{1,96}")
+MAX_FACT_BYTES = 16384
 
 
 def names(values):
@@ -54,14 +55,37 @@ def python_source(text):
         raise ValueError
     tree = ast.parse(text)
     imports = set()
+    relative = set()
     for index, node in enumerate(ast.walk(tree)):
         if index > 30000:
             raise ValueError
         if isinstance(node, ast.Import):
             imports.update(a.name for a in node.names)
-        if isinstance(node, ast.ImportFrom) and node.module:
-            imports.add(node.module)
-    return dict(imports=names(imports)[:60])
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                for alias in node.names:
+                    relative.add((node.level, node.module or "", alias.name, alias.asname or ""))
+            elif node.module:
+                imports.add(node.module)
+    facts = dict(imports=names(imports)[:60])
+    relative_imports = []
+    remaining = MAX_FACT_BYTES - len(json.dumps(dict(facts, relative_imports=[])))
+    for level, module, name, alias in sorted(relative):
+        if (module and not names([module])) or (name != "*" and not names([name])):
+            continue
+        evidence = dict(level=level, module=module, name=name)
+        if alias and names([alias]):
+            evidence["alias"] = alias
+        cost = len(json.dumps(evidence)) + 2  # Include the possible list separator.
+        if cost > remaining:
+            continue
+        remaining -= cost
+        relative_imports.append(evidence)
+        if len(relative_imports) == 60:
+            break
+    if relative_imports:
+        facts["relative_imports"] = relative_imports
+    return facts
 
 
 def python_manifest(text):
@@ -139,7 +163,7 @@ def analyze(path, raw):
     analyzer = parser(path)
     try:
         result = analyzer(text) if analyzer else {}
-        if len(json.dumps(result)) > 16384 or result.get("dynamic"):
+        if len(json.dumps(result)) > MAX_FACT_BYTES or result.get("dynamic"):
             raise ValueError
     except (KeyError, SyntaxError, ValueError, TypeError, RecursionError, AttributeError, OverflowError):
         return dict(limitation="Unsupported or malformed source")
