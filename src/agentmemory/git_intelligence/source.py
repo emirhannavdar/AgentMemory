@@ -8,6 +8,7 @@ import tomllib
 from pathlib import PurePosixPath
 
 from .history import MANIFESTS
+from .python_imports import relative_targets
 from .workspaces import npm, pnpm, uv
 from .workspaces.discovery import nearest
 from .reader import decode, safe
@@ -174,9 +175,12 @@ def code_map(tree, facts, emit, manifests):
     packages = {PurePosixPath(p).parent for p in tree if PurePosixPath(p).name in MANIFESTS}
     roots = {str(p) for p in packages}
     modules = {}
+    python_packages = {}
     for path in tree:
         if path.endswith(".py"):
-            modules.setdefault((nearest(path, roots), PurePosixPath(path).stem), []).append(path)
+            root = nearest(path, roots)
+            python_packages[path] = root
+            modules.setdefault((root, PurePosixPath(path).stem), []).append(path)
     for path, blob in tree.items():
         file = PurePosixPath(path)
         package = next((p for p in file.parents if p in packages), PurePosixPath("."))
@@ -227,6 +231,17 @@ def code_map(tree, facts, emit, manifests):
             emit("documentation", path, "Review section — " + section, blob=blob, basis="inferred")
         for name in data.get("imports", []):
             targets = modules.get((str(package), name.split(".")[-1]), [])
+            if len(targets) == 1 and targets[0] != path:
+                emit(
+                    "import",
+                    path,
+                    "Possible internal import",
+                    other=targets[0],
+                    module=name,
+                    blob=blob,
+                    basis="inferred",
+                )
+        for name, targets in relative_targets(path, str(package), data.get("relative_imports", []), python_packages):
             if len(targets) == 1 and targets[0] != path:
                 emit(
                     "import",

@@ -16,6 +16,8 @@ from agentmemory.dashboard.data import Dashboard
 from agentmemory.git_intelligence import scan as scan_module, snapshots
 from agentmemory.git_intelligence.architecture.graph import MAX_CYCLE_VISITS, _latest_commits, find_cycles
 from agentmemory.git_intelligence.architecture.service import analyze
+from agentmemory.git_intelligence.impact_analysis.graph import impact
+from agentmemory.git_intelligence.preflight.service import analyze as analyze_preflight
 from agentmemory.git_intelligence.reader import ScanError
 from agentmemory.git_intelligence.service import report as raw_report, scan
 from agentmemory.git_intelligence.source import python_source
@@ -159,6 +161,8 @@ def test_relative_imports_use_importing_package(project):
         ("pkg/nested/main.py", "pkg/component/__init__.py"),
         ("apps/sample/src/sample/nested/mod.py", "apps/sample/src/sample/local.py"),
     }
+    saved = {(row["path"], row["other"]) for row in by_kind(raw_report(project), "import")}
+    assert saved == edges
     cycles = [cycle["nodes"] for cycle in by_kind(report, "cycle") if cycle["scope"] == "module"]
     assert cycles == [["pkg/a.py", "pkg/b.py", "pkg/a.py"]]
     unresolved = {(item["path"], item["target"]) for item in by_kind(report, "unresolved")}
@@ -167,6 +171,39 @@ def test_relative_imports_use_importing_package(project):
         ("pkg/invalid.py", "..outside"),
         ("pkg/invalid.py", ".absent"),
         ("apps/sample/src/sample/nested/mod.py", "...alien"),
+    }
+
+
+def test_relative_imports_are_saved_for_impact_and_architecture(project):
+    root = project.directory
+    put(root, "pkg/__init__.py", "")
+    put(root, "pkg/shared.py", "X = 1\n")
+    put(root, "other/__init__.py", "")
+    put(root, "other/shared.py", "X = 2\n")
+    commit(root, "Add packages with independent shared modules")
+    put(root, "pkg/client.py", "from .shared import X\n")
+    commit(root, "Add a source importer")
+    put(root, "pkg/test_api.py", "from .shared import X\n")
+    commit(root, "Add an independently committed test importer")
+    put(root, "other/client.py", "from .shared import X\n")
+    commit(root, "Add an importer in the unrelated package")
+    scan(project)
+
+    rows = raw_report(project)["items"]
+    for results in (
+        impact(rows, {"pkg/shared.py"}, 1),
+        analyze_preflight(project, "preflight", files=["pkg/shared.py"], depth=1)["items"],
+    ):
+        assert {(row["path"], row["via"]) for row in results if row["kind"] == "dependent"} == {
+            ("pkg/client.py", "import"),
+            ("pkg/test_api.py", "import"),
+        }
+        assert [(row["path"], row["via"]) for row in results if row["kind"] == "related_test"] == [
+            ("pkg/test_api.py", "import"),
+        ]
+    assert {(row["source"], row["target"], row["via"]) for row in by_kind(analyze(project), "module_edge")} == {
+        ("pkg/client.py", "pkg/shared.py", "relative_import"),
+        ("other/client.py", "other/shared.py", "relative_import"),
     }
 
 
