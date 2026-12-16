@@ -36,3 +36,16 @@ Time covers the scan call. Peak is Python allocation tracing, excluding native G
 All five expected signal sets matched with zero additional or missing values. The short fixture retained every record. These checks establish an import and possible test relationship, not runtime behavior or test success.
 
 The three-commit fixture used **1,410 bytes** for Git patches, subjects and bodies plus current source, compared with **5,631 bytes** for the structured overview including citations. The tiny example costs **4,221 extra bytes**. The structured result omits arbitrary implementation details and full patches. No token savings or general precision claim follows from these examples.
+
+### Budget trade-off on the five-question fixture
+
+Reusing the same three-commit synthetic snapshot (`uv run python benchmarks/git_questions.py`) across smaller byte budgets shows which signals drop first while keeping every returned observation tied to a path or commit:
+
+| Budget | Actual UTF-8 bytes | Omitted records | Omitted answers | Explicit `Reason unknown` | Signals retained |
+|---:|---:|---:|---:|---:|---|
+| 1024 | 873 | 14 | 4 | 0 | `entry` |
+| 2048 | 1992 | 11 | 3 | 0 | `store`, `entry` |
+| 4096 | 4058 | 6 | 0 | 1 | `store`, `entry`, `removed`, `tests`, `reason` |
+| 8192 | 6258 | 0 | 0 | 1 | `store`, `entry`, `removed`, `tests`, `reason` |
+
+At 1,024 and 2,048 bytes, the revert record is omitted due to budget limits (`omitted_answers` = 4 and 3) rather than returned with an explicit `Reason unknown`. At 4,096 bytes, all five target signals are retained even though 6 lower-priority records are omitted.
