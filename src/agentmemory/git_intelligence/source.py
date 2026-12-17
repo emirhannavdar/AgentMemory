@@ -372,6 +372,34 @@ def parse_javascript_dependency_details(doc):
     return details
 
 
+def _add_script_commands(result, scripts):
+    """Keep aliases within the remaining fact budget without evicting dependencies."""
+    if not scripts:
+        return
+    targets = set(result["entries"])
+    commands = {}
+    remaining = MAX_FACT_BYTES - len(json.dumps(dict(result, commands={}, omitted_commands=len(scripts))))
+    omitted = 0
+    for name, target in sorted(scripts.items()):
+        if not (isinstance(target, str) and target in targets and safe(target)):
+            continue
+        module, _, attr = target.partition(":")
+        if not (_valid_python_module(module) and _valid_python_module(attr)):
+            continue
+        if not (re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}", name) and safe(name)):
+            continue
+        cost = len(json.dumps({name: target})) - 2 + (2 if commands else 0)
+        if cost > remaining:
+            omitted += 1
+            continue
+        commands[name] = target
+        remaining -= cost
+    if commands:
+        result["commands"] = commands
+    if omitted and len(json.dumps(dict(result, omitted_commands=omitted))) <= MAX_FACT_BYTES:
+        result["omitted_commands"] = omitted
+
+
 def python_manifest(text):
     doc = tomllib.loads(text)
     project = doc.get("project", {})
@@ -386,17 +414,21 @@ def python_manifest(text):
         raise ValueError(error_reason)
     dependencies = sorted(accepted)
     details = parse_python_dependency_details(doc)
+    scripts = project.get("scripts", {})
+    if not isinstance(scripts, dict):
+        scripts = {}
     result = dict(
         dependencies=dependencies,
         dependency_details=details,
         _workspace=uv.metadata(doc, dependencies),
-        entries=names(project.get("scripts", {}).values()),
+        entries=names(scripts.values()),
         runtime=runtime(project.get("requires-python", "")),
         dynamic="dependencies" in dynamic,
     )
     if filtered:
         result["filtered_dependencies"] = filtered
         result["limitation"] = f"Filtered {filtered} dependency declaration(s) that failed privacy or identifier bounds."
+    _add_script_commands(result, scripts)
     return result
 
 

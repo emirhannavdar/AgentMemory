@@ -9,22 +9,23 @@
   - Read-only local Git Diff Preflight and deterministic V1 reintroduction checks (`git preflight --staged/--working-tree/--base`, `git_diff_preflight` MCP tool; 14 MCP tools total in `0.2.0`), with strict UTF-8 byte-budget enforcement, single-snapshot consistency, and `packaging.requirements` dependency parsing (`FORMAT = 7`).
   - CLI byte-budget flags (`git preflight --byte-budget`, `git onboarding --byte-budget`, `git risk --byte-budget`, `git architecture --budget`) matching MCP payload budgeting.
   - Official MCP Registry readiness (`agentmemory-local` script, `server.json` `2025-12-11` schema, PyPI ownership marker, and GitHub OIDC publishing workflow).
+- **Available in source after 0.2.0**
+  - Static JS/TS relative imports (#67), dependency timelines (#88), saved architecture comparisons (#89), interactive graph selection (#93) and uvx setup (#92).
+  - [Python CLI names and aliases](git-history-intelligence.md#discover-python-cli-commands-source-checkout) in manifest evidence (#42). Refresh older scans with `agentmemory git scan`.
 - **Planned / in-progress directions (no promised release date):**
   - Collect reproducible reports on setup, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
-  - Extend Git Intelligence to dependency timelines ([#88](https://github.com/emirhannavdar/AgentMemory/issues/88)), saved architecture scan comparisons ([#89](https://github.com/emirhannavdar/AgentMemory/issues/89)), JS/TS static relative imports ([#67](https://github.com/emirhannavdar/AgentMemory/issues/67)), wider branch scope ([#78](https://github.com/emirhannavdar/AgentMemory/issues/78)), and portable export/import ([#91](https://github.com/emirhannavdar/AgentMemory/issues/91)).
+  - Explore wider branch scope ([#78](https://github.com/emirhannavdar/AgentMemory/issues/78)) and portable export/import ([#91](https://github.com/emirhannavdar/AgentMemory/issues/91)).
 
 ## Git Intelligence contribution tracks
 
 | Area | Next outcome |
 | --- | --- |
-| Evidence | Compare saved architecture scans ([#89](https://github.com/emirhannavdar/AgentMemory/issues/89)) and track dependency version timelines ([#88](https://github.com/emirhannavdar/AgentMemory/issues/88)). |
-| Parsers | Distinguish JS dependency groups ([#43](https://github.com/emirhannavdar/AgentMemory/issues/43)), parse static relative JS/TS imports ([#67](https://github.com/emirhannavdar/AgentMemory/issues/67)), and preserve Python CLI names ([#42](https://github.com/emirhannavdar/AgentMemory/issues/42)). |
+| Parsers | Distinguish JS dependency groups in manifest evidence ([#43](https://github.com/emirhannavdar/AgentMemory/issues/43)). |
 | Coverage | Surface privacy-safe skip counts for partial scans ([#44](https://github.com/emirhannavdar/AgentMemory/issues/44)) and improve monorepo package evidence. |
-| Usability | Add interactive node selection in the Architecture graph ([#93](https://github.com/emirhannavdar/AgentMemory/issues/93)) and `--uvx` setup mode ([#92](https://github.com/emirhannavdar/AgentMemory/issues/92)). |
 
 Find [open unassigned starter issues](https://github.com/emirhannavdar/AgentMemory/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22), browse all [open contribution tasks](https://github.com/emirhannavdar/AgentMemory/issues), or [propose a workflow](https://github.com/emirhannavdar/AgentMemory/discussions/categories/ideas). These are directions for contributors, without a promised release date.
 
-## Current preview milestone
+## Earlier preview milestones
 
 Git discovery shipped in [RC2](https://pypi.org/project/agentmemory-local/0.1.0rc2/). RC3 adds workspace maps, exact rename chains, scan comparisons and checkpoint changes. Extend the [budget benchmark](git-context-benchmark.md) to larger mixed-language histories and check the [stable criteria](stable-release-checklist.md). Keep scan consent local. [Implementation and limitations](git-history-intelligence.md)
 

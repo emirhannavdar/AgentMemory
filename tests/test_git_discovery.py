@@ -65,6 +65,51 @@ def seed(project):
     return added
 
 
+def test_script_aliases_in_manifest_and_summary(project, monkeypatch):
+    from agentmemory.git_intelligence import snapshots
+    from agentmemory.git_intelligence.summary import summary
+
+    root = project.directory
+    secret = "ghp_" + "A" * 32
+    (root / "pyproject.toml").write_text(
+        '[project.scripts]\napp="demo.cli:main"\napp-dev="demo.cli:main"\n'
+        'other="demo:App.run"\ninvalid=42\n"bad name"="demo.cli:main"\n'
+        'shell="echo hello"\nmissing="demo:"\n'
+        f'{secret}="demo.cli:main"\nprivate="demo:{secret}"\n'
+    )
+    (root / "demo.py").write_text('raise RuntimeError("must never import")\n')
+    commit(root, "Add command aliases")
+    with monkeypatch.context() as legacy:
+        legacy.setattr(snapshots, "FORMAT", 8)
+        scan(project)
+    assert status(project)["state"] == "stale"
+    scan(project)
+    row = report(project, kind="manifest")["items"][0]
+    assert row["commands"] == {"app": "demo.cli:main", "app-dev": "demo.cli:main", "other": "demo:App.run"}
+    assert row["entries"].count("demo.cli:main") == 1
+    assert secret not in json.dumps(row)
+    assert secret.encode() not in project.database.read_bytes()
+    payload = summary(project, kind="manifest", budget=8192)
+    assert payload["items"][0]["commands"] == row["commands"]
+
+
+def test_script_map_preserves_manifest_when_malformed_or_truncated():
+    from agentmemory.git_intelligence.source import analyze
+
+    base = b'[project]\ndependencies=["redis"]\n'
+    malformed = analyze("pyproject.toml", base + b'scripts="wrong"\n')
+    assert malformed["dependencies"] == ["redis"] and not malformed.get("commands")
+    aliases = [f'cmd{i:04}="demo:main"\n' for i in range(1000)]
+
+    def parse(lines):
+        return analyze("pyproject.toml", base + b"[project.scripts]\n" + "".join(lines).encode())
+
+    result = parse(aliases)
+    assert result["dependencies"] == ["redis"] and result["entries"] == ["demo:main"]
+    assert 0 < result["omitted_commands"] == len(aliases) - len(result["commands"])
+    assert result["commands"] == parse(reversed(aliases))["commands"]
+
+
 def test_lifecycle(project):
     assert status(project)["state"] == "empty"
     added = seed(project)
