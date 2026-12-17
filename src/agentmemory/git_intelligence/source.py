@@ -7,6 +7,10 @@ import re
 import tomllib
 from pathlib import PurePosixPath
 
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
+
+from ..secret_filter import SecretDetectedError, reject_secrets
 from .history import MANIFESTS
 from .python_imports import relative_targets
 from .workspaces import npm, pnpm, uv
@@ -36,6 +40,12 @@ MAX_PYTHON_RELATIVE_IMPORTS = 60
 MAX_PYTHON_IDENT_CHARS = 64
 MAX_PYTHON_MODULE_CHARS = 320
 MAX_PYTHON_MODULE_PARTS = 32
+MAX_PACKAGE_NAME_CHARS = 128
+MAX_PACKAGE_SEGMENT_CHARS = 32
+MAX_PACKAGE_SEGMENTS = 16
+_UNBROKEN_TOKEN_RE = re.compile(r"[A-Za-z0-9]{32,}")
+_NPM_NAME_RE = re.compile(r"^(?:@[a-z0-9._-]+/)?[a-z0-9._-]+$")
+_PYTHON_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$")
 _FACT_METADATA_RESERVE = 360
 
 
@@ -181,39 +191,150 @@ def python_source(text):
     return facts
 
 
+def valid_package_name(value, *, ecosystem="python"):
+    """Validate a Python or npm package name per segment without relaxing secret filters."""
+    if (
+        not isinstance(value, str)
+        or not 0 < len(value) <= MAX_PACKAGE_NAME_CHARS
+        or not value.isprintable()
+        or ".." in value
+        or value.startswith("/")
+        or "://" in value
+        or _UNBROKEN_TOKEN_RE.search(value)
+    ):
+        return False
+    try:
+        reject_secrets(value)
+    except SecretDetectedError:
+        return False
+    lower = value.lower()
+    if ecosystem == "python":
+        if not _PYTHON_NAME_RE.fullmatch(lower):
+            return False
+        segments = [seg for seg in re.split(r"[-._]+", lower) if seg]
+    elif ecosystem == "javascript":
+        if not _NPM_NAME_RE.fullmatch(lower):
+            return False
+        body = lower[1:] if lower.startswith("@") else lower
+        chunks = body.split("/")
+        if len(chunks) > 2 or any(not c or c.startswith(".") or c.endswith(".") for c in chunks):
+            return False
+        segments = [seg for chunk in chunks for seg in re.split(r"[-._]+", chunk) if seg]
+    else:
+        return False
+    if not 1 <= len(segments) <= MAX_PACKAGE_SEGMENTS:
+        return False
+    return all(len(seg) <= MAX_PACKAGE_SEGMENT_CHARS and bool(safe(seg, MAX_PACKAGE_SEGMENT_CHARS)) for seg in segments)
+
+
+def parse_python_dependencies(raw_deps):
+    """Parse PEP 508 dependency strings via packaging.requirements with privacy-safe accounting."""
+    if not isinstance(raw_deps, list) or any(not isinstance(item, str) for item in raw_deps):
+        return None, 0, "unsupported_dependency_declaration"
+    accepted = {}
+    filtered = 0
+    for raw_spec in raw_deps:
+        cleaned = raw_spec.strip()
+        if not cleaned:
+            return None, filtered, "unsupported_dependency_declaration"
+        try:
+            reject_secrets(cleaned)
+        except SecretDetectedError:
+            filtered += 1
+            continue
+        try:
+            req = Requirement(cleaned)
+        except InvalidRequirement:
+            return None, filtered, "unsupported_dependency_declaration"
+        if req.url is not None:
+            return None, filtered, "unsupported_dependency_declaration"
+        norm = canonicalize_name(req.name)
+        display = req.name.lower()
+        if not valid_package_name(norm, ecosystem="python") or not valid_package_name(display, ecosystem="python"):
+            filtered += 1
+            continue
+        accepted.setdefault(norm, display)
+    return accepted, filtered, None
+
+
+def parse_javascript_dependencies(doc):
+    """Parse npm package.json dependency sections with scoped-package and secret protection."""
+    if not isinstance(doc, dict):
+        return None, 0, "unsupported_dependency_declaration"
+    accepted = {}
+    filtered = 0
+    for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        if section not in doc:
+            continue
+        block = doc[section]
+        if not isinstance(block, dict) or any(
+            not isinstance(k, str) or not isinstance(v, str) for k, v in block.items()
+        ):
+            return None, filtered, "unsupported_dependency_declaration"
+        for raw_name, raw_spec in block.items():
+            try:
+                reject_secrets(raw_name, raw_spec)
+            except SecretDetectedError:
+                filtered += 1
+                continue
+            cleaned = raw_name.strip()
+            if not cleaned or cleaned != raw_name or not valid_package_name(cleaned, ecosystem="javascript"):
+                filtered += 1
+                continue
+            norm = cleaned.lower()
+            accepted.setdefault(norm, norm)
+    return accepted, filtered, None
+
+
 def python_manifest(text):
     doc = tomllib.loads(text)
     project = doc.get("project", {})
-    deps = project.get("dependencies", [])
-    if not isinstance(deps, list) or any(not isinstance(d, str) or "@" in d for d in deps):
+    if not isinstance(project, dict):
         raise ValueError
-    dependencies = names(re.split(r"[ <>=!~;\[]", d)[0].lower() for d in deps)
-    return dict(
+    dynamic = project.get("dynamic", [])
+    if not isinstance(dynamic, list):
+        raise ValueError
+    deps = project.get("dependencies", [])
+    accepted, filtered, error_reason = parse_python_dependencies(deps)
+    if error_reason is not None:
+        raise ValueError(error_reason)
+    dependencies = sorted(accepted)
+    result = dict(
         dependencies=dependencies,
         _workspace=uv.metadata(doc, dependencies),
         entries=names(project.get("scripts", {}).values()),
         runtime=runtime(project.get("requires-python", "")),
-        dynamic="dependencies" in project.get("dynamic", []),
+        dynamic="dependencies" in dynamic,
     )
+    if filtered:
+        result["filtered_dependencies"] = filtered
+        result["limitation"] = f"Filtered {filtered} dependency declaration(s) that failed privacy or identifier bounds."
+    return result
 
 
 def javascript(text):
     doc = json.loads(text)
-    deps = set()
-    for k in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
-        deps.update(doc.get(k, {}).keys())
+    if not isinstance(doc, dict):
+        raise ValueError
+    accepted, filtered, error_reason = parse_javascript_dependencies(doc)
+    if error_reason is not None:
+        raise ValueError(error_reason)
     bins = doc.get("bin", {})
     entries = [doc.get("main"), doc.get("module"), *([bins] if isinstance(bins, str) else bins.values())]
     spaces = doc.get("workspaces", [])
     if isinstance(spaces, dict):
         spaces = spaces.get("packages", [])
-    return dict(
-        dependencies=names(deps),
+    result = dict(
+        dependencies=sorted(accepted),
         _workspace=npm.metadata(doc, spaces),
         entries=names(entries),
         runtime=runtime(doc.get("engines", {}).get("node", "")),
         workspaces=[safe(s) for s in spaces[:30] if safe(s)],
     )
+    if filtered:
+        result["filtered_dependencies"] = filtered
+        result["limitation"] = f"Filtered {filtered} dependency declaration(s) that failed privacy or identifier bounds."
+    return result
 
 
 def headings(text):

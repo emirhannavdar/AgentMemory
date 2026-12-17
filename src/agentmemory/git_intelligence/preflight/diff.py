@@ -13,7 +13,13 @@ from packaging.utils import canonicalize_name
 from ...project import run_git
 from ..history import MANIFESTS, changes
 from ..reader import MAX_FILE, MAX_TOTAL, Reader, ScanError, allowed, decode
-from ..source import MAX_FACT_BYTES, javascript, python_manifest
+from ..source import (
+    MAX_FACT_BYTES,
+    javascript,
+    parse_javascript_dependencies,
+    parse_python_dependencies,
+    python_manifest,
+)
 
 MAX_DIFF_FILES = 20
 REF_PATTERN = re.compile(r"^[A-Za-z0-9._/~^-]{1,128}$")
@@ -39,6 +45,7 @@ MANIFEST_REASON_MESSAGES = {
     "invalid_json": "Manifest contains invalid JSON; dependency changes could not be verified.",
     "dynamic_dependencies": "Manifest declares dynamic dependencies; static dependency diff is incomplete.",
     "unsupported_dependency_declaration": "Manifest uses an unsupported dependency declaration format.",
+    "filtered_dependencies": "Manifest contains dependency declarations filtered by privacy or identifier bounds; dependency diff is incomplete.",
 }
 
 
@@ -206,7 +213,6 @@ def _parse_manifest_deps(
         return None, "unsupported_encoding"
 
     name = PurePosixPath(path).name
-    ecosystem = manifest_ecosystem(path)
     if name == "pyproject.toml":
         try:
             doc = tomllib.loads(text)
@@ -220,43 +226,36 @@ def _parse_manifest_deps(
             return None, "unsupported_dependency_declaration"
         if "dependencies" in dynamic:
             return None, "dynamic_dependencies"
-        deps = project.get("dependencies", [])
-        if not isinstance(deps, list) or any(not isinstance(d, str) or "@" in d for d in deps):
-            return None, "unsupported_dependency_declaration"
+        accepted, filtered, err_reason = parse_python_dependencies(project.get("dependencies", []))
+        if err_reason is not None:
+            return None, err_reason
+        if filtered:
+            return None, "filtered_dependencies"
         try:
             parsed = python_manifest(text)
         except (KeyError, ValueError, TypeError, RecursionError, AttributeError, OverflowError):
             return None, "unsupported_dependency_declaration"
         if len(json.dumps(parsed)) > MAX_FACT_BYTES:
             return None, "oversized_manifest"
-    elif name == "package.json":
+        return accepted, None
+    if name == "package.json":
         try:
             doc = json.loads(text)
         except json.JSONDecodeError:
             return None, "invalid_json"
-        if not isinstance(doc, dict):
-            return None, "unsupported_dependency_declaration"
-        for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
-            if section in doc:
-                block = doc[section]
-                if not isinstance(block, dict) or any(
-                    not isinstance(k, str) or not isinstance(v, str) for k, v in block.items()
-                ):
-                    return None, "unsupported_dependency_declaration"
+        accepted, filtered, err_reason = parse_javascript_dependencies(doc)
+        if err_reason is not None:
+            return None, err_reason
+        if filtered:
+            return None, "filtered_dependencies"
         try:
             parsed = javascript(text)
         except (KeyError, ValueError, TypeError, RecursionError, AttributeError, OverflowError):
             return None, "unsupported_dependency_declaration"
         if len(json.dumps(parsed)) > MAX_FACT_BYTES:
             return None, "oversized_manifest"
-    else:
-        return None, "unsupported_dependency_declaration"
-
-    mapping: dict[str, str] = {}
-    for dep in parsed.get("dependencies", []):
-        norm = normalize_dependency(ecosystem, dep)
-        mapping.setdefault(norm, dep)
-    return mapping, None
+        return accepted, None
+    return None, "unsupported_dependency_declaration"
 
 
 def read_diff(root: Path, *, target: str, base_ref: str = "") -> dict:

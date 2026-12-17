@@ -162,12 +162,15 @@ def source_facts(reader, db, project, tree, records, token):
             partially_inspected += 1
             has_truncated = bool(fact.get("truncated_imports") or fact.get("truncated_relative_imports"))
             has_rejected = bool(fact.get("rejected_imports") or fact.get("rejected_relative_imports"))
+            has_filtered_deps = bool(fact.get("filtered_dependencies"))
             if has_truncated and has_rejected:
                 reason = "import_limit_and_rejected"
             elif has_truncated:
                 reason = "import_limit"
             elif has_rejected:
                 reason = "rejected_import"
+            elif has_filtered_deps:
+                reason = "filtered_dependencies"
             else:
                 reason = "other"
             partial_breakdown[reason] = partial_breakdown.get(reason, 0) + 1
@@ -212,7 +215,11 @@ def scan(memory, *, cancel=None, **kwargs):
         if exclude:
             tree = {p: b for p, b in tree.items() if not p.startswith(exclude + "/")}
         facts = source_facts(reader, db, project, tree, records, token)
-        manifests = {k: set(v["dependencies"]) for k, v in facts.items() if "dependencies" in v}
+        manifests = {
+            k: set(v["dependencies"])
+            for k, v in facts.items()
+            if "dependencies" in v and not v.get("filtered_dependencies")
+        }
         rows = {}
 
         def emit(kind, path, title, commit=None, basis="observed", **data):
