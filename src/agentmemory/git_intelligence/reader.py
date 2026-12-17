@@ -78,7 +78,17 @@ class Reader:
         self.cancel = cancel or Event()
         self.deadline = monotonic() + 60
         self.gaps = set()
-        self.metrics = dict(processes=0, bytes=0, skipped=0, inspected=0, new_commits=0)
+        self.metrics = dict(
+            processes=0,
+            bytes=0,
+            skipped=0,
+            inspected=0,
+            fully_inspected=0,
+            partially_inspected=0,
+            new_commits=0,
+            skip_breakdown={},
+            partial_breakdown={},
+        )
 
     def check(self):
         if self.cancel.is_set():
@@ -151,6 +161,9 @@ class Reader:
             path = decode(raw)
             if not mode.startswith(b"100") or not allowed(path):
                 self.metrics["skipped"] += 1
+                self.metrics["skip_breakdown"]["excluded_or_unsafe"] = (
+                    self.metrics["skip_breakdown"].get("excluded_or_unsafe", 0) + 1
+                )
                 self.gaps.add("Excluded or unsafe paths")
                 continue
             if not in_scope(path, prefix, quick):
@@ -158,6 +171,9 @@ class Reader:
             if len(files) >= MAX_FILES:
                 self.gaps.add("File count limit")
                 self.metrics["skipped"] += 1
+                self.metrics["skip_breakdown"]["file_limit"] = (
+                    self.metrics["skip_breakdown"].get("file_limit", 0) + 1
+                )
                 continue
             files[path] = oid.decode()
         return files

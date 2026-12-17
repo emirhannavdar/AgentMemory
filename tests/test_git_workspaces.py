@@ -252,3 +252,103 @@ def test_summary_exact_byte_budget_boundaries_and_digit_transitions(monkeypatch)
         assert len(encoded) <= 4096
         assert first["omitted"] == count - len(first["items"])
         assert len(first["items"]) > 0
+
+
+def test_summary_lineage_exact_byte_budget_packing(monkeypatch):
+    import copy
+
+    from agentmemory._mcp.context_budget import BudgetMeasurement, measurement
+
+    def make_lineage(count, *, unicode_paths=False):
+        return [
+            {
+                "previous_path": f"old_çğış/v{i}.py" if unicode_paths else f"src/old_{i:02d}.py",
+                "path": f"new_日本語/v{i + 1}.py" if unicode_paths else f"src/new_{i:02d}.py",
+                "commit": f"{i:040x}",
+            }
+            for i in range(count)
+        ]
+
+    def run_case(lineage, rows, budget, *, complete=True, stop="creation"):
+        monkeypatch.setattr(
+            "agentmemory.git_intelligence.summary.report",
+            lambda *args, **kwargs: {
+                "head": "a" * 40,
+                "state": "current",
+                "message": "m",
+                "commits": 10,
+                "gaps": [],
+                "complete": complete,
+                "lineage": copy.deepcopy(lineage),
+                "stop": stop,
+                "config": {"quick": False},
+                "items": copy.deepcopy(rows),
+            },
+        )
+        sample = BudgetMeasurement()
+        token = measurement.set(sample)
+        try:
+            res = summary(object(), budget=budget, file="src/new_07.py")
+        finally:
+            measurement.reset(token)
+        return res, sample.before_bytes
+
+    # Case A: 8 lineage entries, 0 findings — exact budget, -1, +1.
+    lin8 = make_lineage(8)
+    full_a, base_a = run_case(lin8, [], 100_000)
+    size_a = len(json.dumps(full_a, ensure_ascii=False, indent=2).encode("utf-8"))
+    assert base_a == size_a and full_a["complete"] is True and len(full_a["lineage"]) == 8
+
+    exact_a, base_exact_a = run_case(lin8, [], size_a)
+    assert len(exact_a["lineage"]) == 8 and exact_a["complete"] is True and exact_a["stop"] == "creation"
+    assert len(json.dumps(exact_a, ensure_ascii=False, indent=2).encode("utf-8")) == size_a
+    assert base_exact_a == base_a
+
+    plus1_a, _ = run_case(lin8, [], size_a + 1)
+    assert len(plus1_a["lineage"]) == 8 and plus1_a["complete"] is True
+
+    minus1_a, base_minus1_a = run_case(lin8, [], size_a - 1)
+    assert len(minus1_a["lineage"]) < 8 and minus1_a["complete"] is False and minus1_a["stop"] == "byte budget"
+    assert len(json.dumps(minus1_a, ensure_ascii=False, indent=2).encode("utf-8")) <= size_a - 1
+    assert base_minus1_a == base_a
+
+    # Case B: 8 lineage entries + 1 module finding — exact budget, -1, +1.
+    mod_row = [{"kind": "module", "path": "src/new_07.py", "title": "new_07.py", "previous": "src/new_07.py"}]
+    full_b, base_b = run_case(lin8, mod_row, 100_000)
+    size_b = len(json.dumps(full_b, ensure_ascii=False, indent=2).encode("utf-8"))
+    assert base_b == size_b and len(full_b["lineage"]) == 8 and len(full_b["items"]) == 1
+
+    exact_b, base_exact_b = run_case(lin8, mod_row, size_b)
+    assert len(exact_b["lineage"]) == 8 and len(exact_b["items"]) == 1
+    assert exact_b["complete"] is True and exact_b["omitted"] == 0
+    assert len(json.dumps(exact_b, ensure_ascii=False, indent=2).encode("utf-8")) == size_b
+    assert base_exact_b == base_b
+
+    plus1_b, _ = run_case(lin8, mod_row, size_b + 1)
+    assert len(plus1_b["lineage"]) == 8 and len(plus1_b["items"]) == 1 and plus1_b["omitted"] == 0
+
+    minus1_b, base_minus1_b = run_case(lin8, mod_row, size_b - 1)
+    assert len(minus1_b["lineage"]) == 8 and minus1_b["complete"] is True and minus1_b["omitted"] == 1
+    assert len(json.dumps(minus1_b, ensure_ascii=False, indent=2).encode("utf-8")) <= size_b - 1
+    assert base_minus1_b == base_b
+
+    # Unicode rename paths, 100 rename hops, empty lineage, and incomplete original lineage.
+    lin_uni = make_lineage(6, unicode_paths=True)
+    full_uni, base_uni = run_case(lin_uni, mod_row, 100_000)
+    size_uni = len(json.dumps(full_uni, ensure_ascii=False, indent=2).encode("utf-8"))
+    exact_uni, _ = run_case(lin_uni, mod_row, size_uni)
+    assert exact_uni["lineage"] == lin_uni and exact_uni["omitted"] == 0 and base_uni == size_uni
+
+    lin100 = make_lineage(100)
+    packed100, base100 = run_case(lin100, mod_row, 4096)
+    assert 0 < len(packed100["lineage"]) < 100
+    assert packed100["complete"] is False and packed100["stop"] == "byte budget"
+    assert len(json.dumps(packed100, ensure_ascii=False, indent=2).encode("utf-8")) <= 4096
+    assert base100 > 4096
+
+    empty_res, empty_base = run_case([], mod_row, 2048)
+    assert empty_res["lineage"] == [] and empty_res["complete"] is True and empty_res["omitted"] == 0
+    assert empty_base == len(json.dumps(empty_res, ensure_ascii=False, indent=2).encode("utf-8"))
+
+    inc_res, _ = run_case(lin8, [], 100_000, complete=False, stop="history limit")
+    assert inc_res["complete"] is False and inc_res["stop"] == "history limit" and len(inc_res["lineage"]) == 8

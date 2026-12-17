@@ -180,6 +180,7 @@ function architectureSvg(nodes, edges, cyclicSet) {
 function cycleReasonLabel(code) {
   return (
     {
+      import_limit: "Python import parser limit (omitted imports may hide dependencies or cycles)",
       length_limit: "cycle length limit",
       count_limit: "cycle count limit",
       visit_limit: "DFS visit limit",
@@ -187,6 +188,40 @@ function cycleReasonLabel(code) {
       byte_budget: "response byte budget",
     }[code] || code
   );
+}
+
+function classifyCycleStatus({
+  hasCycles,
+  cyclicNodes,
+  cyclesIncomplete,
+  truncationReasons,
+  omittedCycles,
+  omittedTotal,
+  hasSummaryCycleTruth,
+  truncatedImportModules,
+}) {
+  const graphIncomplete =
+    truncationReasons.includes("import_limit") || Number(truncatedImportModules || 0) > 0;
+  const exampleTruncated =
+    truncationReasons.some(r => r !== "import_limit") || Number(omittedCycles || 0) > 0;
+  const truncatedUnverified = !hasCycles && !hasSummaryCycleTruth && Number(omittedTotal || 0) > 0;
+
+  let statText = "None";
+  if (hasCycles) {
+    statText =
+      "Detected" +
+      (cyclicNodes ? " (" + cyclicNodes + " nodes)" : "") +
+      (cyclesIncomplete || graphIncomplete || exampleTruncated ? " · incomplete" : "");
+  } else if (graphIncomplete || truncatedUnverified) {
+    statText = "Unknown / Incomplete";
+  }
+
+  return {
+    statText,
+    graphIncomplete,
+    exampleTruncated,
+    truncatedUnverified,
+  };
 }
 
 function selectGraphData(level, packages, contextPackages, pkgEdges, modules, modEdges) {
@@ -297,15 +332,22 @@ function architecturePanel(host, initialItems) {
         latest.cycles_incomplete ??
         (omittedCycles > 0 || truncationReasons.length > 0)
     );
-    const truncatedUnverified = !hasCycles && !hasSummaryCycleTruth && omittedTotal > 0;
-
-    const cycleStatText = hasCycles
-      ? "Detected" +
-        (cyclicNodes ? " (" + cyclicNodes + " nodes)" : "") +
-        (cyclesIncomplete ? " · incomplete" : "")
-      : truncatedUnverified
-        ? "Incomplete (truncated)"
-        : "None";
+    const cycleStatus = classifyCycleStatus({
+      hasCycles,
+      cyclicNodes,
+      cyclesIncomplete,
+      truncationReasons,
+      omittedCycles,
+      omittedTotal,
+      hasSummaryCycleTruth,
+      truncatedImportModules: summary.truncated_import_modules ?? 0,
+    });
+    const { graphIncomplete, exampleTruncated, truncatedUnverified } = cycleStatus;
+    const cycleStatText = cycleStatus.statText;
+    const isolationUnknown = summary.isolation_unknown_modules ?? 0;
+    const isolatedStatText = isolationUnknown
+      ? String(summary.isolated_modules ?? 0) + " (" + isolationUnknown + " unknown)"
+      : String(summary.isolated_modules ?? 0);
 
     const metrics = element("div", "", "archSummary");
     const cards = [
@@ -314,9 +356,9 @@ function architecturePanel(host, initialItems) {
       ["Modules", String(summary.modules ?? modules.length)],
       ["Directed links", String((summary.package_edges ?? pkgEdges.length) + (summary.module_edges ?? modEdges.length))],
       ["Cycle status", cycleStatText],
-      ["Cycle examples", String(cycles.length) + (cyclesIncomplete ? " (incomplete)" : "")],
+      ["Cycle examples", String(cycles.length) + (cyclesIncomplete || graphIncomplete ? " (incomplete)" : "")],
       ["Entry points", String(summary.entry_points ?? entries.length)],
-      ["Isolated", String(summary.isolated_modules ?? 0)],
+      ["Isolated", isolatedStatText],
       ["Unresolved", String(summary.unresolved ?? unresolved.length)],
       ["Unclassified", String(summary.unclassified ?? 0)],
     ];
@@ -350,15 +392,17 @@ function architecturePanel(host, initialItems) {
     // 1. Cycle presence and listed examples
     const cycleSec = element("section", "", "archSection archCycles");
     const cycleHeading =
-      cyclesIncomplete || omittedCycles > 0 || truncatedUnverified
+      cyclesIncomplete || graphIncomplete || omittedCycles > 0 || truncatedUnverified
         ? "Dependency cycles (" + cycles.length + " listed · incomplete)"
         : "Dependency cycles (" + cycles.length + " listed)";
     cycleSec.append(element("h3", cycleHeading));
 
-    if (cyclesIncomplete || omittedCycles > 0) {
+    if (graphIncomplete || cyclesIncomplete || omittedCycles > 0) {
       const reasonText = truncationReasons.length
         ? truncationReasons.map(cycleReasonLabel).join(", ")
-        : "response budget or traversal limits";
+        : graphIncomplete
+          ? cycleReasonLabel("import_limit")
+          : "response budget or traversal limits";
       const details = [];
       if (hasCycles) {
         details.push(
@@ -367,10 +411,23 @@ function architecturePanel(host, initialItems) {
               ? " (" + cyclicComponents + " component(s), " + cyclicNodes + " cyclic node(s))"
               : "")
         );
+        if (omittedCycles > 0) details.push(omittedCycles + " cycle example(s) omitted by budget");
+        if (graphIncomplete && exampleTruncated) {
+          details.push("Graph coverage and cycle examples are incomplete due to: " + reasonText);
+        } else if (graphIncomplete) {
+          details.push("Additional dependencies or cycles may be hidden due to: " + reasonText);
+        } else {
+          details.push("Cycle examples are incomplete due to: " + reasonText);
+        }
+      } else if (graphIncomplete) {
+        details.push(
+          "Cycle absence cannot be confirmed because dependency graph coverage is incomplete due to: " + reasonText
+        );
+      } else {
+        if (omittedCycles > 0) details.push(omittedCycles + " cycle example(s) omitted by budget");
+        details.push("Cycle examples are incomplete due to: " + reasonText);
       }
-      if (omittedCycles > 0) details.push(omittedCycles + " cycle example(s) omitted by budget");
-      details.push("Cycle examples are incomplete due to: " + reasonText + ".");
-      cycleSec.append(element("p", details.join(". "), "warning"));
+      cycleSec.append(element("p", details.join(". ") + ".", "warning"));
     } else if (truncatedUnverified) {
       cycleSec.append(
         element(
@@ -382,9 +439,9 @@ function architecturePanel(host, initialItems) {
     }
 
     if (!cycles.length) {
-      if (!hasCycles && !cyclesIncomplete && !omittedCycles && !truncatedUnverified) {
+      if (!hasCycles && !graphIncomplete && !truncatedUnverified) {
         cycleSec.append(element("p", "No directed dependency cycles in this scope.", "meta"));
-      } else if (hasCycles && !cyclesIncomplete && !omittedCycles) {
+      } else if (hasCycles && !cyclesIncomplete && !graphIncomplete && !omittedCycles) {
         cycleSec.append(
           element("p", "Dependency cycles exist in this scope, but no examples were listed.", "warning")
         );
@@ -485,8 +542,14 @@ function architecturePanel(host, initialItems) {
           p.manager,
           "layer: " + p.layer + " (" + p.layer_basis + ")",
           p.modules + " modules",
-          p.has_module_cycles ? "module cycles detected (" + p.cyclic_modules + " cyclic)" : p.module_cycles + " module cycles",
-          p.isolated_modules + " isolated",
+          p.has_module_cycles
+            ? "module cycles detected (" + p.cyclic_modules + " cyclic)"
+            : p.module_cycles_incomplete || p.truncated_import_modules > 0
+              ? "module cycles unknown (import limit)"
+              : p.module_cycles + " module cycles",
+          p.isolation_unknown_modules
+            ? p.isolated_modules + " isolated (" + p.isolation_unknown_modules + " unknown)"
+            : p.isolated_modules + " isolated",
           p.commit?.slice(0, 10),
         ]
           .filter(Boolean)
@@ -584,7 +647,11 @@ function architecturePanel(host, initialItems) {
           m.language,
           "layer: " + m.layer + " (" + m.layer_basis + ")",
           "in " + m.in_degree + " / out " + m.out_degree,
-          m.isolated ? "isolated" : "",
+          m.isolation_status === "unknown"
+            ? "isolation unknown (import limit)"
+            : m.isolated
+              ? "isolated"
+              : "",
           m.in_cycle ? "in cycle" : "",
           m.commit?.slice(0, 10),
         ];

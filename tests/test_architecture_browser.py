@@ -411,3 +411,235 @@ def test_architecture_caps_drawn_edges_at_forty_in_input_order(browser_page, tmp
 
     assert len(drawable) > 40
     assert graph["arrows"] == [list(edge) for edge in drawable[:40]]
+
+
+def test_architecture_cycle_status_and_isolation_coverage_states(browser_page, tmp_path):
+    page = browser_page
+    (tmp_path / "app.py").write_text("x = 1\n", encoding="utf-8")
+    commit(tmp_path, "feat: cycle status states fixture")
+
+    payloads = [
+        # 1. Complete acyclic graph -> None
+        {
+            "state": "current",
+            "head": "a" * 40,
+            "commits": 1,
+            "gaps": [],
+            "packages": ["."],
+            "summary": {
+                "level": "module",
+                "packages": 1,
+                "modules": 2,
+                "package_edges": 0,
+                "module_edges": 1,
+                "has_cycles": False,
+                "cyclic_components": 0,
+                "cyclic_nodes": 0,
+                "cycles": 0,
+                "cycle_examples": 0,
+                "omitted_cycles": 0,
+                "cycles_incomplete": False,
+                "cycle_truncation_reasons": [],
+                "entry_points": 1,
+                "isolated_modules": 0,
+                "isolation_unknown_modules": 0,
+                "unresolved": 0,
+                "unclassified": 0,
+            },
+            "items": [
+                {"kind": "module", "package": ".", "path": "a.py", "language": "Python", "layer": "entry", "layer_basis": "inferred", "in_degree": 0, "out_degree": 1, "isolated": False, "isolation_status": "connected", "in_cycle": False},
+                {"kind": "module", "package": ".", "path": "b.py", "language": "Python", "layer": "foundation", "layer_basis": "inferred", "in_degree": 1, "out_degree": 0, "isolated": False, "isolation_status": "connected", "in_cycle": False},
+                {"kind": "module_edge", "package": ".", "source": "a.py", "target": "b.py", "module": "b", "basis": "inferred"},
+            ],
+        },
+        # 2. Complete cyclic graph -> Detected (2 nodes)
+        {
+            "state": "current",
+            "head": "a" * 40,
+            "commits": 1,
+            "gaps": [],
+            "packages": ["."],
+            "summary": {
+                "level": "module",
+                "packages": 1,
+                "modules": 2,
+                "package_edges": 0,
+                "module_edges": 2,
+                "has_cycles": True,
+                "cyclic_components": 1,
+                "cyclic_nodes": 2,
+                "cycles": 1,
+                "cycle_examples": 1,
+                "omitted_cycles": 0,
+                "cycles_incomplete": False,
+                "cycle_truncation_reasons": [],
+                "entry_points": 0,
+                "isolated_modules": 0,
+                "isolation_unknown_modules": 0,
+                "unresolved": 0,
+                "unclassified": 2,
+            },
+            "items": [
+                {"kind": "cycle", "scope": "module", "package": ".", "nodes": ["a.py", "b.py", "a.py"], "edges": [], "basis": "inferred", "reason": "Directed dependency cycle across 2 modules"},
+            ],
+        },
+        # 3. Truncated graph (import_limit) with no observed cycle -> Unknown / Incomplete
+        {
+            "state": "partial",
+            "head": "a" * 40,
+            "commits": 1,
+            "gaps": ["Import parser limit omitted 1 absolute Python imports across 1 module(s); dependency and cycle analysis is incomplete."],
+            "packages": ["."],
+            "summary": {
+                "level": "module",
+                "packages": 1,
+                "modules": 2,
+                "package_edges": 0,
+                "module_edges": 0,
+                "has_cycles": False,
+                "cyclic_components": 0,
+                "cyclic_nodes": 0,
+                "cycles": 0,
+                "cycle_examples": 0,
+                "omitted_cycles": 0,
+                "cycles_incomplete": True,
+                "cycle_truncation_reasons": ["import_limit"],
+                "truncated_import_modules": 1,
+                "entry_points": 0,
+                "isolated_modules": 0,
+                "isolation_unknown_modules": 2,
+                "unresolved": 0,
+                "unclassified": 2,
+            },
+            "items": [
+                {"kind": "module", "package": ".", "path": "pkg/hub.py", "language": "Python", "layer": "unclassified", "layer_basis": "inferred", "in_degree": 0, "out_degree": 0, "isolated": False, "observed_isolated": True, "isolation_status": "unknown", "in_cycle": False},
+                {"kind": "module", "package": ".", "path": "pkg/zzz_cycle.py", "language": "Python", "layer": "unclassified", "layer_basis": "inferred", "in_degree": 0, "out_degree": 0, "isolated": False, "observed_isolated": True, "isolation_status": "unknown", "in_cycle": False},
+            ],
+        },
+        # 4. Truncated graph (import_limit) with observed cycle -> Detected (2 nodes) · incomplete
+        {
+            "state": "partial",
+            "head": "a" * 40,
+            "commits": 1,
+            "gaps": [],
+            "packages": ["."],
+            "summary": {
+                "level": "module",
+                "packages": 1,
+                "modules": 2,
+                "package_edges": 0,
+                "module_edges": 2,
+                "has_cycles": True,
+                "cyclic_components": 1,
+                "cyclic_nodes": 2,
+                "cycles": 1,
+                "cycle_examples": 1,
+                "omitted_cycles": 0,
+                "cycles_incomplete": True,
+                "cycle_truncation_reasons": ["import_limit"],
+                "truncated_import_modules": 1,
+                "entry_points": 0,
+                "isolated_modules": 0,
+                "isolation_unknown_modules": 0,
+                "unresolved": 0,
+                "unclassified": 2,
+            },
+            "items": [
+                {"kind": "cycle", "scope": "module", "package": ".", "nodes": ["a.py", "b.py", "a.py"], "edges": [], "basis": "inferred", "reason": "Directed dependency cycle across 2 modules"},
+            ],
+        },
+        # 5. Response-only example truncation (byte_budget) with detected cycle -> Detected (2 nodes) · incomplete
+        {
+            "state": "current",
+            "head": "a" * 40,
+            "commits": 1,
+            "gaps": [],
+            "packages": ["."],
+            "omitted": 1,
+            "summary": {
+                "level": "module",
+                "packages": 1,
+                "modules": 2,
+                "package_edges": 0,
+                "module_edges": 2,
+                "has_cycles": True,
+                "cyclic_components": 1,
+                "cyclic_nodes": 2,
+                "cycles": 0,
+                "cycle_examples": 0,
+                "omitted_cycles": 1,
+                "cycles_incomplete": True,
+                "cycle_truncation_reasons": ["byte_budget"],
+                "entry_points": 0,
+                "isolated_modules": 0,
+                "isolation_unknown_modules": 0,
+                "unresolved": 0,
+                "unclassified": 2,
+            },
+            "items": [],
+        },
+    ]
+    current_idx = {"value": 0}
+
+    def route_arch(route):
+        if (route.request.post_data_json or {}).get("mode") == "architecture":
+            body = json.dumps(payloads[current_idx["value"]])
+            route.fulfill(status=200, content_type="application/json; charset=utf-8", body=body)
+        else:
+            route.continue_()
+
+    page.route("**/api/git/analysis", route_arch)
+    page.click('button:text("Discover this project")')
+    page.click('button:text("Scan project")')
+    page.click('button:text-is("Architecture")', timeout=40000)
+
+    def read_cards():
+        return page.evaluate("""() => Object.fromEntries(
+          [...document.querySelectorAll(".archStat")].map(el => [
+            el.querySelector("small").textContent,
+            el.querySelector("strong").textContent,
+          ])
+        )""")
+
+    def reload_state(idx):
+        current_idx["value"] = idx
+        page.locator('select[aria-label="Architecture package"]').dispatch_event("change")
+        page.wait_for_selector(".archStat", timeout=15000)
+
+    # 1. Complete acyclic
+    page.wait_for_selector(".archStat", timeout=15000)
+    assert read_cards()["Cycle status"] == "None"
+    assert "No directed dependency cycles in this scope." in page.locator(".archCycles").inner_text()
+
+    # 2. Complete cyclic
+    reload_state(1)
+    assert read_cards()["Cycle status"] == "Detected (2 nodes)"
+
+    # 3. Truncated graph with no observed cycle -> Unknown / Incomplete + unknown isolation
+    reload_state(2)
+    cards = read_cards()
+    assert cards["Cycle status"] == "Unknown / Incomplete"
+    assert cards["Isolated"] == "0 (2 unknown)"
+    cycles_text = page.locator(".archCycles").inner_text()
+    assert "Python import parser limit" in cycles_text
+    assert "No directed dependency cycles" not in cycles_text
+    assert "isolation unknown (import limit)" in page.locator(".archSurface").inner_text()
+
+    # Verify dark theme + 375px mobile viewport on the incomplete state
+    page.evaluate("document.documentElement.dataset.theme = 'dark'")
+    assert page.locator(".archCycles").is_visible()
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.locator(".archCycles").is_visible()
+    page.evaluate("document.documentElement.dataset.theme = 'light'")
+    page.set_viewport_size({"width": 1280, "height": 900})
+
+    # 4. Truncated graph with observed cycle -> Detected (2 nodes) · incomplete
+    reload_state(3)
+    assert read_cards()["Cycle status"] == "Detected (2 nodes) · incomplete"
+    assert "Python import parser limit" in page.locator(".archCycles").inner_text()
+
+    # 5. Response-only example truncation -> Detected (2 nodes) · incomplete
+    reload_state(4)
+    assert read_cards()["Cycle status"] == "Detected (2 nodes) · incomplete"
+    assert "response byte budget" in page.locator(".archCycles").inner_text()

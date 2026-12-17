@@ -16,14 +16,9 @@ def summary(memory, *, budget, file="", kind="", package=""):
         items=[],
         omitted=len(rows),
     )
-    if file and "lineage" in data:
+    has_lineage = bool(file and "lineage" in data)
+    if has_lineage:
         result.update(complete=data["complete"], lineage=[], stop=data["stop"])
-        for hop in data["lineage"]:
-            result["lineage"].append(hop)
-            if len(json.dumps(result, ensure_ascii=False, indent=2).encode()) > budget - 235:
-                result["lineage"].pop()
-                result.update(complete=False, stop="byte budget")
-                break
     config = data.get("config", {})
     result["scope"] = dict(
         quick=config.get("quick", False), narrowed=bool(config.get("prefix") or config.get("exclude"))
@@ -48,6 +43,10 @@ def summary(memory, *, budget, file="", kind="", package=""):
     def size(obj):
         return len(json.dumps(obj, ensure_ascii=False, indent=2).encode())
 
+    def element_size(record):
+        encoded = json.dumps(record, ensure_ascii=False, indent=2)
+        return len(encoded.encode()) + 4 * (encoded.count("\n") + 1)
+
     if not file and not kind:
         packages = [r for r in rows if r["kind"] == "package"]
         result.update(package_count=len(packages), workspace_count=len({
@@ -65,6 +64,14 @@ def summary(memory, *, budget, file="", kind="", package=""):
         return item
 
     ordered = sorted(rows, key=priority)
+    lineage_hops = list(data["lineage"]) if has_lineage else []
+    lineage_sizes = [element_size(hop) for hop in lineage_hops]
+
+    def array_delta_from_sizes(sizes):
+        if not sizes:
+            return 0
+        return sum(sizes) + 2 * len(sizes) + 2
+
     current = measurement.get()
     if current is not None:
         # Baseline is the full findings report before budget truncation:
@@ -74,37 +81,41 @@ def summary(memory, *, budget, file="", kind="", package=""):
         # large report is never materialized or serialized whole; each
         # record is encoded once, on its own.
         skeleton = dict(result, items=[], omitted=0)
-        if file and "lineage" in data:
-            skeleton.update(complete=data["complete"], lineage=[], stop=data["stop"])
-
-        def array_delta(records):
-            # Replacing "[]" with the indented array: every line of a
-            # record gains 4 spaces, records join with ",\n", and the
-            # brackets contribute "[\n" and "\n  ]" in place of "[]".
-            total = 0
-            count = 0
-            for record in records:
-                encoded = json.dumps(record, ensure_ascii=False, indent=2)
-                total += len(encoded.encode()) + 4 * (encoded.count("\n") + 1)
-                count += 1
-            return total + 2 * count + 2 if count else 0
-
-        baseline = size(skeleton) + array_delta(stripped(row) for row in ordered)
-        if file and "lineage" in data:
-            baseline += array_delta(data["lineage"])
+        item_delta = array_delta_from_sizes([element_size(stripped(row)) for row in ordered])
+        baseline = size(skeleton) + item_delta
+        if has_lineage:
+            baseline += array_delta_from_sizes(lineage_sizes)
         current.before_bytes = baseline
+
     if result.get("gaps") and size(result) > budget - 300:
         compact_gaps = ["Partial coverage. Inspect git status."]
         if size(dict(result, gaps=compact_gaps)) < size(result):
             result["gaps"] = compact_gaps
+
+    # Pack lineage in exact O(L) without fixed byte reserves or repeated array serialization.
+    current_size = size(result)
+    if has_lineage and lineage_hops:
+        full_lineage_delta = array_delta_from_sizes(lineage_sizes)
+        if current_size + full_lineage_delta <= budget:
+            result["lineage"] = lineage_hops
+            current_size += full_lineage_delta
+        else:
+            result.update(complete=False, stop="byte budget")
+            current_size = size(result)
+            for hop, hop_len in zip(lineage_hops, lineage_sizes):
+                hop_delta = hop_len + (4 if not result["lineage"] else 2)
+                if current_size + hop_delta <= budget:
+                    result["lineage"].append(hop)
+                    current_size += hop_delta
+                else:
+                    break
+
     # Track exact UTF-8 byte length incrementally in O(N) without re-serializing
     # the full report, accounting for array framing, separators, and omitted digits.
-    current_size = size(result)
     omitted = result["omitted"]
     for row in ordered:
         item = stripped(row)
-        encoded = json.dumps(item, ensure_ascii=False, indent=2)
-        item_delta = len(encoded.encode()) + 4 * (encoded.count("\n") + 1) + (4 if not result["items"] else 2)
+        item_delta = element_size(item) + (4 if not result["items"] else 2)
         omitted_delta = len(str(omitted - 1)) - len(str(omitted))
         next_size = current_size + item_delta + omitted_delta
         if next_size <= budget:

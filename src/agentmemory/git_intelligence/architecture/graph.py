@@ -640,11 +640,33 @@ def build_graph(
         pkg["out_degree"] = pkg_out[pkg_root]
         pkg["in_cycle"] = pkg_root in cyclic_packages
 
+    incomplete_python_packages: set[str] = {
+        mod["package"]
+        for mod in modules_by_path.values()
+        if mod["language"] == "Python"
+        and (mod["truncated_imports"] or mod["truncated_relative_imports"] or mod["limitation"])
+    }
+
     for path, mod in modules_by_path.items():
         mod["in_degree"] = mod_in[path]
         mod["out_degree"] = mod_out[path]
         mod["in_cycle"] = path in cyclic_modules
-        mod["isolated"] = mod_in[path] == 0 and mod_out[path] == 0
+        pkg_truncated = mod["language"] == "Python" and mod["package"] in incomplete_python_packages
+        mod["package_import_truncated"] = pkg_truncated
+        observed_isolated = mod_in[path] == 0 and mod_out[path] == 0
+        if not observed_isolated:
+            mod["isolated"] = False
+            mod["observed_isolated"] = False
+            mod["isolation_status"] = "connected"
+        elif pkg_truncated:
+            mod["isolated"] = False
+            mod["observed_isolated"] = True
+            mod["isolation_status"] = "unknown"
+            mod["isolation_reason"] = "Incomplete Python import parsing in this package may hide incoming or outgoing edges."
+        else:
+            mod["isolated"] = True
+            mod["observed_isolated"] = True
+            mod["isolation_status"] = "isolated"
 
     # 8. Entry points (manifest-observed first, then graph-inferred)
     entry_points: list[dict] = []
@@ -706,7 +728,13 @@ def build_graph(
 
     for path in sorted(modules_by_path):
         mod = modules_by_path[path]
-        if mod["in_degree"] == 0 and mod["out_degree"] > 0 and not mod["in_cycle"] and path not in manifest_entry_paths:
+        if (
+            mod["in_degree"] == 0
+            and mod["out_degree"] > 0
+            and not mod["in_cycle"]
+            and not mod.get("package_import_truncated")
+            and path not in manifest_entry_paths
+        ):
             entry_points.append(
                 {
                     "kind": "entry_point",

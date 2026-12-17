@@ -18,6 +18,16 @@ def classify_node(node: dict, *, scope: str) -> tuple[str, str]:
         return "unclassified", "Participates in a dependency cycle; strict layer order is ambiguous."
     incoming = node["in_degree"]
     outgoing = node["out_degree"]
+    if scope == "module" and node.get("package_import_truncated"):
+        if incoming == 0 and outgoing == 0:
+            return (
+                "unclassified",
+                "Import parser limit in this package may hide incoming or outgoing edges; isolation and layer cannot be verified.",
+            )
+        return (
+            "unclassified",
+            "Truncated Python imports in this package may hide incoming edges, outgoing edges, or cycles; inferred layer withheld.",
+        )
     if incoming == 0 and outgoing == 0:
         if scope == "module" and node.get("language") in {"JavaScript", "TypeScript"}:
             return (

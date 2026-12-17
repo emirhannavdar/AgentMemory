@@ -898,6 +898,20 @@ def test_truncated_imports_surface_gaps_and_prevent_false_clean_cycle_claim(proj
     hub = next(item for item in by_kind(report, "module") if item["path"] == "pkg/hub.py")
     assert hub["truncated_imports"] == 1
     assert "1 absolute" in hub["limitation"]
+    # zzz_cycle -> hub is observed so both are connected, while __init__.py cannot be verified isolated.
+    assert hub["isolated"] is False
+    assert hub["isolation_status"] == "connected"
+    assert hub["layer"] == "unclassified"
+    zzz = next(item for item in by_kind(report, "module") if item["path"] == "pkg/zzz_cycle.py")
+    assert zzz["isolated"] is False
+    assert zzz["isolation_status"] == "connected"
+    assert zzz["layer"] == "unclassified"
+    init_mod = next(item for item in by_kind(report, "module") if item["path"] == "pkg/__init__.py")
+    assert init_mod["isolated"] is False
+    assert init_mod["isolation_status"] == "unknown"
+    assert init_mod["observed_isolated"] is True
+    assert report["summary"]["isolated_modules"] == 0
+    assert report["summary"]["isolation_unknown_modules"] == 1
 
     # Older FORMAT = 4 snapshots are flagged stale without rewriting the database on read.
     with monkeypatch.context() as legacy:
@@ -907,3 +921,86 @@ def test_truncated_imports_surface_gaps_and_prevent_false_clean_cycle_claim(proj
     stale = analyze(project)
     assert stale["state"] == "stale"
     assert project.database.read_bytes() == before
+
+
+def test_truncated_package_does_not_taint_unrelated_complete_package_and_scan_metrics(project, monkeypatch):
+    root = project.directory
+    # Package A: has a 61-import module (truncated) + connected/unconnected siblings.
+    put(root, "apps/trunc/pyproject.toml", '[project]\nname="trunc"\n')
+    padding = "\n".join(f"import ext_{i:03d}" for i in range(60))
+    put(root, "apps/trunc/src/trunc/__init__.py", "")
+    put(root, "apps/trunc/src/trunc/hub.py", padding + "\nimport trunc.hidden\n")
+    put(root, "apps/trunc/src/trunc/hidden.py", "")
+    put(root, "apps/trunc/src/trunc/a.py", "import trunc.b\n")
+    put(root, "apps/trunc/src/trunc/b.py", "")
+
+    # Package B: completely parsed, unrelated to Package A's truncation.
+    put(root, "apps/clean/pyproject.toml", '[project]\nname="clean"\n')
+    put(root, "apps/clean/src/clean/entry.py", "import clean.mid\n")
+    put(root, "apps/clean/src/clean/mid.py", "import clean.base\n")
+    put(root, "apps/clean/src/clean/base.py", "")
+    put(root, "apps/clean/src/clean/solo.py", "")
+
+    # Also add a binary file and a malformed Python file in an isolated third package to exercise scan metrics.
+    put(root, "apps/broken/pyproject.toml", '[project]\nname="broken"\n')
+    (root / "apps/broken/data.bin").write_bytes(b"\x00\x01\x02binary")
+    put(root, "apps/broken/broken.py", "def broken(:\n")
+
+    commit(root, "Add truncated package, clean package, binary, and malformed source")
+    first_scan = scan(project)
+    m1 = first_scan["metrics"]
+    assert m1["partially_inspected"] == 1
+    assert m1["fully_inspected"] == 11
+    assert m1["inspected"] == 12
+    assert m1["skipped"] == 2
+    assert m1["partial_breakdown"] == {"import_limit": 1}
+    assert m1["skip_breakdown"] == {"binary": 1, "malformed": 1}
+    assert m1["fully_inspected"] + m1["partially_inspected"] == m1["inspected"]
+
+    # Cache hit on blob facts after an unrelated commit must keep identical metrics.
+    put(root, "apps/clean/README.md", "# Clean\n")
+    commit(root, "Add README to trigger cached blob reuse")
+    second_scan = scan(project)
+    m2 = second_scan["metrics"]
+    assert m2["partially_inspected"] == 1
+    assert m2["fully_inspected"] == 12
+    assert m2["inspected"] == 13
+    assert m2["skipped"] == 2
+    assert m2["partial_breakdown"] == {"import_limit": 1}
+    assert m2["skip_breakdown"] == {"binary": 1, "malformed": 1}
+
+    # Package A: truncated imports withhold layers, entry points, and verified isolation.
+    trunc_report = analyze(project, package="apps/trunc")
+    trunc_mods = {item["path"]: item for item in by_kind(trunc_report, "module")}
+    assert trunc_mods["apps/trunc/src/trunc/hub.py"]["isolation_status"] == "unknown"
+    assert trunc_mods["apps/trunc/src/trunc/hidden.py"]["isolation_status"] == "unknown"
+    assert trunc_mods["apps/trunc/src/trunc/a.py"]["isolation_status"] == "connected"
+    assert trunc_mods["apps/trunc/src/trunc/a.py"]["layer"] == "unclassified"
+    assert trunc_mods["apps/trunc/src/trunc/b.py"]["layer"] == "unclassified"
+    assert trunc_report["summary"]["isolated_modules"] == 0
+    assert trunc_report["summary"]["isolation_unknown_modules"] == 3
+    assert not [e for e in by_kind(trunc_report, "entry_point") if e["via"] == "graph"]
+
+    # Package B: complete coverage preserves verified isolation, entry/mid/foundation layers, and graph entry point.
+    clean_report = analyze(project, package="apps/clean")
+    clean_mods = {item["path"]: item for item in by_kind(clean_report, "module")}
+    assert clean_mods["apps/clean/src/clean/entry.py"]["layer"] == "entry"
+    assert clean_mods["apps/clean/src/clean/mid.py"]["layer"] == "intermediate"
+    assert clean_mods["apps/clean/src/clean/base.py"]["layer"] == "foundation"
+    assert clean_mods["apps/clean/src/clean/solo.py"]["isolated"] is True
+    assert clean_mods["apps/clean/src/clean/solo.py"]["isolation_status"] == "isolated"
+    assert clean_report["summary"]["isolated_modules"] == 1
+    assert clean_report["summary"]["isolation_unknown_modules"] == 0
+    assert clean_report["summary"]["cycles_incomplete"] is False
+    assert any(
+        e["path"] == "apps/clean/src/clean/entry.py" and e["via"] == "graph"
+        for e in by_kind(clean_report, "entry_point")
+    )
+
+    # CLI JSON matches shared service report for both packages.
+    monkeypatch.chdir(root)
+    cli_trunc = CliRunner().invoke(
+        app, ["git", "architecture", "--package", "apps/trunc", "--db", str(project.database), "--json"]
+    )
+    assert cli_trunc.exit_code == 0, cli_trunc.output
+    assert json.loads(cli_trunc.stdout) == trunc_report

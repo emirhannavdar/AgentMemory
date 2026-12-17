@@ -87,8 +87,11 @@ def _package_rollups(graph: dict) -> dict[str, dict]:
             "module_edges": 0,
             "module_cycles": mod_stats.get(pkg, EMPTY_CYCLE_STATS)["listed"],
             "has_module_cycles": mod_stats.get(pkg, EMPTY_CYCLE_STATS)["has_cycles"],
+            "module_cycles_incomplete": bool(mod_stats.get(pkg, EMPTY_CYCLE_STATS)["incomplete"]),
             "cyclic_modules": mod_stats.get(pkg, EMPTY_CYCLE_STATS)["cyclic_nodes"],
             "isolated_modules": 0,
+            "isolation_unknown_modules": 0,
+            "truncated_import_modules": 0,
             "unresolved_imports": 0,
         }
         for pkg in graph["packages"]
@@ -98,6 +101,10 @@ def _package_rollups(graph: dict) -> dict[str, dict]:
         slot["modules"] += 1
         if mod["isolated"]:
             slot["isolated_modules"] += 1
+        elif mod.get("isolation_status") == "unknown":
+            slot["isolation_unknown_modules"] += 1
+        if mod.get("truncated_imports") or mod.get("truncated_relative_imports"):
+            slot["truncated_import_modules"] += 1
     for edge in graph["module_edges"]:
         rollups[edge["package"]]["module_edges"] += 1
     for item in graph["unresolved"]:
@@ -163,12 +170,17 @@ def _module_item(mod: dict) -> dict:
         "layer_basis": mod["layer_basis"],
         "layer_reason": mod["layer_reason"],
         "isolated": mod["isolated"],
+        "isolation_status": mod.get("isolation_status", "isolated" if mod["isolated"] else "connected"),
         "in_cycle": mod["in_cycle"],
         "in_degree": mod["in_degree"],
         "out_degree": mod["out_degree"],
         "basis": mod["basis"],
         "commit": mod["commit"],
     }
+    if mod.get("observed_isolated") and not mod["isolated"]:
+        item["observed_isolated"] = True
+    if mod.get("isolation_reason"):
+        item["isolation_reason"] = mod["isolation_reason"]
     if mod["limitation"]:
         item["limitation"] = mod["limitation"]
     if mod.get("truncated_imports"):
@@ -367,6 +379,7 @@ def build_report(
         "cycle_truncation_reasons": sorted_reasons,
         "entry_points": len(entries),
         "isolated_modules": sum(1 for m in modules if m["isolated"]),
+        "isolation_unknown_modules": sum(1 for m in modules if m.get("isolation_status") == "unknown"),
         "unresolved": len(unresolved),
         "unclassified": layer_counts.get("unclassified", 0),
         "layers": {layer: layer_counts.get(layer, 0) for layer in LAYER_ORDER},

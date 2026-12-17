@@ -119,9 +119,44 @@ def source_facts(reader, db, project, tree, records, token):
         fact = facts.setdefault((path, blob), {"limitation": "Blob unavailable"})
         if "limitation" in fact:
             reader.gaps.add(fact["limitation"])
-    skipped = sum("limitation" in facts[p, b] for p, b in tree.items())
-    reader.metrics["inspected"] = len(tree) - skipped
-    reader.metrics["skipped"] += skipped
+
+    # Partition tree files into disjoint categories:
+    # - fully_inspected: decoded & parsed with no limitation
+    # - partially_inspected: decoded & produced usable facts ("sha256" present) with a bounded limitation
+    # - skipped (unparsed): not analyzed (binary, encoding/line limit, malformed, unavailable)
+    fully_inspected = 0
+    partially_inspected = 0
+    unparsed_skipped = 0
+    skip_breakdown = reader.metrics["skip_breakdown"]
+    partial_breakdown = reader.metrics["partial_breakdown"]
+    skip_categories = {
+        "Binary file": "binary",
+        "Encoding or line limit": "encoding_or_line_limit",
+        "Unsupported or malformed source": "malformed",
+        "Blob unavailable": "unavailable",
+    }
+    for path, blob in tree.items():
+        fact = facts[path, blob]
+        limitation = fact.get("limitation")
+        if not limitation:
+            fully_inspected += 1
+        elif "sha256" in fact:
+            partially_inspected += 1
+            reason = (
+                "import_limit"
+                if (fact.get("truncated_imports") or fact.get("truncated_relative_imports"))
+                else "other"
+            )
+            partial_breakdown[reason] = partial_breakdown.get(reason, 0) + 1
+        else:
+            unparsed_skipped += 1
+            category = skip_categories.get(limitation, "other")
+            skip_breakdown[category] = skip_breakdown.get(category, 0) + 1
+
+    reader.metrics["fully_inspected"] = fully_inspected
+    reader.metrics["partially_inspected"] = partially_inspected
+    reader.metrics["inspected"] = fully_inspected + partially_inspected
+    reader.metrics["skipped"] += unparsed_skipped
     return facts
 
 
