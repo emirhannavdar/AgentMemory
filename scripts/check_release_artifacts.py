@@ -11,6 +11,8 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+from mcp_contract import EXPECTED_TOOLS, verify_mcp_doctor
+
 
 MCP_PROBE = """
 import asyncio
@@ -48,7 +50,7 @@ async def verify():
     )
     async with Client(parameters, read_timeout_seconds=20) as client:
         tools = {item.name for item in (await client.list_tools()).tools}
-        assert tools == {"memory_store", "memory_get", "memory_search", "session_checkpoint", "session_resume", "error_store", "error_search", "git_overview", "git_findings", "git_explain", "git_preflight", "git_diff_preflight", "git_onboarding", "git_architecture", "git_architecture_diff", "git_dependency_history"}, tools
+        assert tools == set(sys.argv[2:]), tools
 
         async def call(tool, **request):
             result = await client.call_tool(tool, {"request": request})
@@ -68,7 +70,11 @@ async def verify():
             assert "pending.py" not in str(result.structured_content), result
         diff_res = await client.call_tool("git_diff_preflight", {"target": "staged"})
         assert not diff_res.is_error and diff_res.structured_content["diff"]["target"] == "staged", diff_res
-        print("PASS: all seven Git tools verified against saved scan and staged diff")
+        history = await client.call_tool("git_dependency_history", {"dependency": "redis"})
+        assert not history.is_error and history.structured_content["items"], history
+        comparison = await client.call_tool("git_architecture_diff", {})
+        assert not comparison.is_error and comparison.structured_content["state"] == "no_baseline", comparison
+        print("PASS: Git tools verified against saved scan, dependency history and staged diff")
 
         decision = await call("memory_get", decision_id=1)
         assert decision["title"] == "Preview SQLite" and decision["status"] == "available", decision
@@ -164,7 +170,8 @@ def check_install(uv: str, artifact: Path, python: str) -> None:
         run([cli, "--help"], project, env)
         run([server, "--help"], project, env)
         doctor = run([cli, "doctor", "--mcp"], project, env)
-        assert "[PASS] MCP stdio" in doctor and "14 required tools" in doctor and not database.exists(), doctor
+        verify_mcp_doctor(doctor)
+        assert not database.exists(), doctor
         saved = run([cli, "add", "--title", "Preview SQLite", "--body", "Keep package test memory local."], project, env)
         assert saved == "Saved decision 1", saved
         retrieved = run([cli, "get", "--id", "1"], project, env)
@@ -198,7 +205,7 @@ message="Review evidence"
         report = json.loads(run([cli, "health", "--json"], project, env))
         assert any(c["code"] == "rule:review" and c["count"] == 1 for c in report["checks"]), report
         print("PASS: dashboard assets, plugin install, validation and health JSON", flush=True)
-        print(run([interpreter, "-c", MCP_PROBE, server], project, env), flush=True)
+        print(run([interpreter, "-c", MCP_PROBE, server, *sorted(EXPECTED_TOOLS)], project, env), flush=True)
         print("PASS: both entry points, CLI add/get, doctor, MCP get/search and checkpoint/resume", flush=True)
 
 

@@ -131,20 +131,24 @@ def test_worker_recovers_from_transient_policy_lock(memory, monkeypatch, caplog)
     memory.write("add", dict(title="Original", body="Local"))
     schedule.configure(memory, 1)
     run_due = schedule.run_due
-    saved = Event()
+    retry_started = Event()
+    results = []
     attempts = []
 
     def check(scope):
         attempts.append(scope)
         if len(attempts) == 1:
             raise sqlite3.OperationalError("private database details")
-        if run_due(scope):
-            saved.set()
+        retry_started.set()
+        results.append(run_due(scope))
 
     monkeypatch.setattr(schedule, "run_due", check)
     with schedule.backup_worker(memory):
-        assert saved.wait(10)
+        # Bound the retry delay, not SQLite and filesystem latency on hosted runners.
+        # Exiting the context joins the worker, so the real snapshot must finish below.
+        assert retry_started.wait(10), "Worker did not retry the transient policy lock"
     assert len(attempts) == 2
+    assert results == [True], schedule.status(memory)
     assert len(storage_info(memory)["backups"]) == 1
     assert "private database details" not in caplog.text
 

@@ -8,6 +8,8 @@ import tomllib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from mcp_contract import verify_mcp_doctor
+
 
 def run(command: list[str], project: Path, env: dict[str, str]) -> str:
     result = subprocess.run(
@@ -84,10 +86,7 @@ def check_clean_install() -> None:
 
         doctor_output = run([*cli, "doctor", "--mcp", "--db", str(database)], worktree, env)
         print(doctor_output, end="")
-        require(
-            "[PASS] MCP stdio" in doctor_output and "14 required tools" in doctor_output,
-            "Doctor did not verify all fourteen MCP tools.",
-        )
+        verify_mcp_doctor(doctor_output)
         require(not database.exists(), "Setup or doctor created a memory database.")
 
     print("Clean Codex setup, repeatability, and MCP diagnostics passed.")

@@ -137,7 +137,9 @@ def test_mcp_registry_launch_enforces_worktree_and_startup_isolation(tmp_path):
     assert not db_path.exists()  # Read-only initialize + tools/list creates no database.
 
 
-def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path):
+def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    from mcp_contract import EXPECTED_TOOLS
     from agentmemory.mcp_server import build_server
     from agentmemory.usage import TOOLS
 
@@ -145,7 +147,7 @@ def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path):
     live_tools = {tool.name for tool in server._tool_manager.list_tools()}
     v020_tools = {"git_architecture", "git_diff_preflight"}
     source_only = {"git_architecture_diff", "git_dependency_history"}
-    assert live_tools == set(TOOLS)
+    assert live_tools == set(TOOLS) == EXPECTED_TOOLS
     assert v020_tools <= live_tools
     assert source_only <= live_tools
     assert len(live_tools) == 16
