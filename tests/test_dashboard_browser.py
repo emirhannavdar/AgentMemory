@@ -28,6 +28,14 @@ def browser_page(tmp_path, monkeypatch, request):
     else:
         playwright = pytest.importorskip("playwright.sync_api")
 
+    if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+        if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
+            default_browsers = Path(os.environ["LOCALAPPDATA"]) / "ms-playwright"
+        elif os.sys.platform == "darwin":
+            default_browsers = Path.home() / "Library" / "Caches" / "ms-playwright"
+        else:
+            default_browsers = Path.home() / ".cache" / "ms-playwright"
+        monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(default_browsers))
     for variable in ("LOCALAPPDATA", "HOME", "XDG_DATA_HOME"):
         monkeypatch.setenv(variable, str(tmp_path))
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)

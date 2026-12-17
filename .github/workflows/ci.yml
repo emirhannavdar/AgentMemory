@@ -57,9 +57,12 @@ jobs:
       - name: Install locked browser test dependencies
         run: uv sync --locked --python 3.12 --group browser
       - name: Install Chromium and Linux dependencies
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
         run: uv run --locked --offline --no-sync playwright install --with-deps chromium
       - name: Run Dashboard, Architecture, RC3, and RC4 browser regressions
         env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
           AGENTMEMORY_REQUIRE_BROWSER: "1"
           AGENTMEMORY_BROWSER_ARTIFACTS: ${{ runner.temp }}/browser-artifacts
         run: |
