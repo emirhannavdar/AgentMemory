@@ -49,3 +49,37 @@ def test_mcp_registry_manifest_matches_package_and_pypi_readme():
 
     pypi_readme = (ROOT / project["readme"]).read_text(encoding="utf-8")
     assert f"<!-- mcp-name: {manifest['name']} -->" in pypi_readme
+
+
+def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path):
+    from agentmemory.mcp_server import build_server
+    from agentmemory.usage import TOOLS
+
+    server = build_server(ROOT, tmp_path / "unused.sqlite3", diagnostic=True)
+    live_tools = {tool.name for tool in server._tool_manager.list_tools()}
+    source_only = {"git_architecture", "git_diff_preflight"}
+    assert live_tools == set(TOOLS)
+    assert source_only <= live_tools
+    assert len(live_tools) - len(source_only) == 12  # Published PyPI 0.1.0 tool count.
+
+    stale_pattern = re.compile(r"\b(?:13|thirteen)\b[^.\n]{0,40}\btools?\b", re.IGNORECASE)
+    for rel in (
+        "README.md",
+        "docs/MCP.md",
+        "docs/PROJECT_STATUS.md",
+        "docs/ci.md",
+        "docs/git-architecture.md",
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert not stale_pattern.search(text), f"Stale 13-tool claim found in {rel}"
+
+    # Public source docs list both source-only MCP tools and preserve the 0.1.0 12-tool boundary.
+    for rel in ("README.md", "docs/MCP.md", "docs/PROJECT_STATUS.md"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "git_architecture" in text and "git_diff_preflight" in text, rel
+        assert re.search(r"\b(?:12|twelve)\b", text, re.IGNORECASE), rel
+
+    # Published PyPI README for 0.1.0 must not advertise source-only post-0.1.0 tools.
+    pypi_readme = (ROOT / "docs/PYPI.md").read_text(encoding="utf-8")
+    for unreleased_tool in source_only:
+        assert unreleased_tool not in pypi_readme, unreleased_tool

@@ -4,18 +4,19 @@
 
 - **Published stable release (`0.1.0` on PyPI):** Local SQLite/FTS5 memory, session checkpoints and handoffs, Memory Health, TOML plugins, Git Intelligence (`git scan`, `git preflight`, `git onboarding`, `git findings`), and twelve stdio MCP tools. See [PROJECT_STATUS.md](PROJECT_STATUS.md#stable-release-010).
 - **Implemented in source (`main`, post-0.1.0):**
-  - Historical change risk analysis (`git risk`, `git_preflight(include_risk=true)`, dashboard Pre-change Review) with explicit `unknown` ratings when coverage is incomplete.
+  - Historical change risk analysis (`git risk`, `git_preflight(include_risk=true)`, dashboard Pre-change Review) with explicit `unknown` ratings when coverage is incomplete and file-level coverage separation ([#68](https://github.com/emirhannavdar/AgentMemory/issues/68)).
   - Directed Git Architecture mapping (`git architecture`, `git_architecture` MCP tool, dashboard Architecture view) covering package/module edges, cycles, entry points, unresolved imports, and conservative layers.
+  - Read-only local Git Diff Preflight and deterministic V1 reintroduction checks (`git preflight --staged/--working-tree/--base`, `git_diff_preflight` MCP tool; current source checkout exposes fourteen MCP tools vs. twelve in published `0.1.0`).
   - CLI byte-budget flags (`git preflight --byte-budget`, `git onboarding --byte-budget`, `git risk --byte-budget`, `git architecture --budget`) matching MCP payload budgeting.
 - **Planned / in-progress directions (no promised release date):**
   - Collect reproducible reports on setup, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
-  - Extend Git Intelligence to local diff preflight ([#86](https://github.com/emirhannavdar/AgentMemory/issues/86)), saved architecture scan comparisons ([#89](https://github.com/emirhannavdar/AgentMemory/issues/89)), JS/TS static relative imports ([#67](https://github.com/emirhannavdar/AgentMemory/issues/67)), wider branch scope ([#78](https://github.com/emirhannavdar/AgentMemory/issues/78)), and portable export/import ([#91](https://github.com/emirhannavdar/AgentMemory/issues/91)).
+  - Extend Git Intelligence to dependency timelines ([#88](https://github.com/emirhannavdar/AgentMemory/issues/88)), saved architecture scan comparisons ([#89](https://github.com/emirhannavdar/AgentMemory/issues/89)), JS/TS static relative imports ([#67](https://github.com/emirhannavdar/AgentMemory/issues/67)), wider branch scope ([#78](https://github.com/emirhannavdar/AgentMemory/issues/78)), and portable export/import ([#91](https://github.com/emirhannavdar/AgentMemory/issues/91)).
 
 ## Git Intelligence contribution tracks
 
 | Area | Next outcome |
 | --- | --- |
-| Evidence | Compare saved architecture scans ([#89](https://github.com/emirhannavdar/AgentMemory/issues/89)) and inspect local diffs before committing ([#86](https://github.com/emirhannavdar/AgentMemory/issues/86)). |
+| Evidence | Compare saved architecture scans ([#89](https://github.com/emirhannavdar/AgentMemory/issues/89)) and track dependency version timelines ([#88](https://github.com/emirhannavdar/AgentMemory/issues/88)). |
 | Parsers | Distinguish JS dependency groups ([#43](https://github.com/emirhannavdar/AgentMemory/issues/43)), parse static relative JS/TS imports ([#67](https://github.com/emirhannavdar/AgentMemory/issues/67)), and preserve Python CLI names ([#42](https://github.com/emirhannavdar/AgentMemory/issues/42)). |
 | Coverage | Surface privacy-safe skip counts for partial scans ([#44](https://github.com/emirhannavdar/AgentMemory/issues/44)) and improve monorepo package evidence. |
 | Usability | Add interactive node selection in the Architecture graph ([#93](https://github.com/emirhannavdar/AgentMemory/issues/93)) and `--uvx` setup mode ([#92](https://github.com/emirhannavdar/AgentMemory/issues/92)). |

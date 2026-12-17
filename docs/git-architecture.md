@@ -19,7 +19,7 @@ Use the same `--db` option after each subcommand when using a custom SQLite data
 
 ### MCP tool
 
-Source builds after 0.1.0 expose the read-only `git_architecture` tool (13 tools total; published 0.1.0 exposes 12).
+Source builds after `0.1.0` expose the read-only `git_architecture` tool alongside `git_diff_preflight` (fourteen MCP tools total on `main`; published `0.1.0` exposes twelve — verify live with `agentmemory doctor --mcp`).
 
 ```json
 {"package": "apps/web", "byte_budget": 8192}

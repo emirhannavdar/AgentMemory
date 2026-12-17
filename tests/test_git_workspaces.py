@@ -352,3 +352,103 @@ def test_summary_lineage_exact_byte_budget_packing(monkeypatch):
 
     inc_res, _ = run_case(lin8, [], 100_000, complete=False, stop="history limit")
     assert inc_res["complete"] is False and inc_res["stop"] == "history limit" and len(inc_res["lineage"]) == 8
+
+
+def test_summary_gaps_preserved_when_full_report_fits_and_compacted_only_when_needed(monkeypatch):
+    import copy
+
+    from agentmemory._mcp.context_budget import BudgetMeasurement, measurement
+
+    gaps_13 = [f"Import limit reached: omitted {i + 1} absolute Python imports." for i in range(13)]
+    unicode_gaps = [f"Kapsam sınırı {i + 1}: Türkçe öçşğüı 日本語 🚀" for i in range(10)]
+
+    def run_case(gaps, rows, budget, *, file="", lineage=None):
+        def fake_report(*args, **kwargs):
+            payload = {
+                "head": "a" * 40,
+                "state": "partial",
+                "message": "m",
+                "commits": 10,
+                "gaps": list(gaps),
+                "config": {"quick": False},
+                "items": copy.deepcopy(rows),
+            }
+            if file and lineage is not None:
+                payload.update(complete=True, lineage=copy.deepcopy(lineage), stop="creation")
+            return payload
+
+        monkeypatch.setattr("agentmemory.git_intelligence.summary.report", fake_report)
+        sample = BudgetMeasurement()
+        token = measurement.set(sample)
+        try:
+            res = summary(object(), budget=budget, file=file)
+        finally:
+            measurement.reset(token)
+        return res, sample.before_bytes
+
+    def encoded_len(obj):
+        return len(json.dumps(obj, ensure_ascii=False, indent=2).encode("utf-8"))
+
+    # Case A: 13 distinct coverage gaps, 0 findings — exact budget, +1, and -1.
+    full_a, base_a = run_case(gaps_13, [], 100_000)
+    size_a = encoded_len(full_a)
+    assert base_a == size_a and len(full_a["gaps"]) == 13 and "gaps_truncated" not in full_a
+
+    exact_a, base_exact_a = run_case(gaps_13, [], size_a)
+    assert exact_a["gaps"] == gaps_13
+    assert exact_a["omitted"] == 0
+    assert "gaps_truncated" not in exact_a
+    assert encoded_len(exact_a) == size_a
+    assert base_exact_a == base_a
+
+    plus1_a, _ = run_case(gaps_13, [], size_a + 1)
+    assert plus1_a["gaps"] == gaps_13 and "gaps_truncated" not in plus1_a
+
+    minus1_a, base_minus1_a = run_case(gaps_13, [], size_a - 1)
+    assert encoded_len(minus1_a) <= size_a - 1
+    assert minus1_a["gaps_truncated"] is True
+    assert minus1_a["omitted_gaps"] == 13 - len(minus1_a["gaps"]) > 0
+    assert minus1_a["omitted"] == 0  # Metadata truncation stays separate from finding omissions.
+    assert base_minus1_a == base_a
+
+    # Determinism check on identical input.
+    minus1_a_repeat, _ = run_case(gaps_13, [], size_a - 1)
+    assert minus1_a == minus1_a_repeat
+
+    # Case B: 13 distinct coverage gaps + 1 finding — exact budget preserves all 13 gaps & finding.
+    mod_row = [{"kind": "module", "path": "pkg/a.py", "title": "a.py", "previous": "pkg/a.py"}]
+    full_b, base_b = run_case(gaps_13, mod_row, 100_000)
+    size_b = encoded_len(full_b)
+    assert base_b == size_b and len(full_b["gaps"]) == 13 and len(full_b["items"]) == 1
+
+    exact_b, base_exact_b = run_case(gaps_13, mod_row, size_b)
+    assert exact_b["gaps"] == gaps_13
+    assert len(exact_b["items"]) == 1 and exact_b["omitted"] == 0
+    assert "gaps_truncated" not in exact_b
+    assert encoded_len(exact_b) == size_b
+    assert base_exact_b == base_b
+
+    # One byte smaller forces compaction so the finding still fits and metadata truncation is explicit.
+    minus1_b, base_minus1_b = run_case(gaps_13, mod_row, size_b - 1)
+    assert encoded_len(minus1_b) <= size_b - 1
+    assert minus1_b["gaps_truncated"] is True
+    assert minus1_b["omitted_gaps"] == 13
+    assert len(minus1_b["items"]) == 1 and minus1_b["omitted"] == 0
+    assert base_minus1_b == base_b
+
+    # Mixed findings + lineage + Unicode coverage gaps: exact budget preserves all, tighter budget respects UTF-8 bytes.
+    lineage_hops = [{"previous_path": "pkg/old.py", "path": "pkg/a.py", "commit": "1" * 40}]
+    full_u, base_u = run_case(unicode_gaps, mod_row, 100_000, file="pkg/a.py", lineage=lineage_hops)
+    size_u = encoded_len(full_u)
+    exact_u, _ = run_case(unicode_gaps, mod_row, size_u, file="pkg/a.py", lineage=lineage_hops)
+    assert exact_u["gaps"] == unicode_gaps
+    assert exact_u["lineage"] == lineage_hops
+    assert len(exact_u["items"]) == 1 and exact_u["omitted"] == 0
+    assert "gaps_truncated" not in exact_u
+    assert base_u == size_u
+
+    tight_u, base_tight_u = run_case(unicode_gaps, mod_row, size_u - 1, file="pkg/a.py", lineage=lineage_hops)
+    assert encoded_len(tight_u) <= size_u - 1
+    assert base_tight_u == base_u
+    assert tight_u["gaps_truncated"] is True and tight_u["omitted_gaps"] == len(unicode_gaps)
+    assert tight_u["lineage"] == lineage_hops and len(tight_u["items"]) == 1

@@ -66,7 +66,9 @@ async def verify():
             result = await client.call_tool(tool, args)
             assert not result.is_error and result.structured_content["items"], result
             assert "pending.py" not in str(result.structured_content), result
-        print("PASS: all six Git tools read the saved scan without staged additions")
+        diff_res = await client.call_tool("git_diff_preflight", {"target": "staged"})
+        assert not diff_res.is_error and diff_res.structured_content["diff"]["target"] == "staged", diff_res
+        print("PASS: all seven Git tools verified against saved scan and staged diff")
 
         decision = await call("memory_get", decision_id=1)
         assert decision["title"] == "Preview SQLite" and decision["status"] == "available", decision

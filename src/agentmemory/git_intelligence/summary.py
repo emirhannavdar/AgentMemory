@@ -64,6 +64,8 @@ def summary(memory, *, budget, file="", kind="", package=""):
         return item
 
     ordered = sorted(rows, key=priority)
+    stripped_items = [stripped(row) for row in ordered]
+    item_sizes = [element_size(item) for item in stripped_items]
     lineage_hops = list(data["lineage"]) if has_lineage else []
     lineage_sizes = [element_size(hop) for hop in lineage_hops]
 
@@ -72,25 +74,68 @@ def summary(memory, *, budget, file="", kind="", package=""):
             return 0
         return sum(sizes) + 2 * len(sizes) + 2
 
+    # Compute the exact full unbudgeted response size once in O(L + N) using
+    # original gaps, complete lineage, all stripped items, and omitted=0.
+    full_skeleton = dict(result, items=[], omitted=0)
+    full_size = size(full_skeleton) + array_delta_from_sizes(item_sizes)
+    if has_lineage:
+        full_size += array_delta_from_sizes(lineage_sizes)
+
     current = measurement.get()
     if current is not None:
-        # Baseline is the full findings report before budget truncation:
-        # every stripped record in priority order with omitted=0 and the
-        # original complete lineage and metadata, serialized exactly as
-        # sent. Count it incrementally from an empty-array skeleton so a
-        # large report is never materialized or serialized whole; each
-        # record is encoded once, on its own.
-        skeleton = dict(result, items=[], omitted=0)
-        item_delta = array_delta_from_sizes([element_size(stripped(row)) for row in ordered])
-        baseline = size(skeleton) + item_delta
-        if has_lineage:
-            baseline += array_delta_from_sizes(lineage_sizes)
-        current.before_bytes = baseline
+        current.before_bytes = full_size
 
-    if result.get("gaps") and size(result) > budget - 300:
-        compact_gaps = ["Partial coverage. Inspect git status."]
-        if size(dict(result, gaps=compact_gaps)) < size(result):
-            result["gaps"] = compact_gaps
+    # Fast exact path: if the full response fits within budget, never compact gaps or drop records.
+    if full_size <= budget:
+        result["items"] = stripped_items
+        result["omitted"] = 0
+        if has_lineage:
+            result["lineage"] = lineage_hops
+        return result
+
+    # Compact gaps metadata ONLY when necessary to fit the envelope or allow the first content record.
+    orig_gaps = list(result.get("gaps") or [])
+    if orig_gaps:
+        env_size = size(result)
+        full_lineage_delta = array_delta_from_sizes(lineage_sizes) if has_lineage else 0
+        needs_compaction = env_size > budget
+        if not needs_compaction and has_lineage and lineage_hops:
+            if env_size + full_lineage_delta > budget:
+                partial_env = size(dict(result, complete=False, stop="byte budget"))
+                needs_compaction = partial_env + lineage_sizes[0] + 4 > budget
+            elif item_sizes:
+                omitted_delta = len(str(len(ordered) - 1)) - len(str(len(ordered)))
+                needs_compaction = env_size + full_lineage_delta + item_sizes[0] + 4 + omitted_delta > budget
+        elif not needs_compaction and item_sizes:
+            omitted_delta = len(str(len(ordered) - 1)) - len(str(len(ordered)))
+            needs_compaction = env_size + item_sizes[0] + 4 + omitted_delta > budget
+
+        if needs_compaction:
+            compact_gaps = ["Partial coverage. Inspect git status."]
+            if not lineage_hops and not item_sizes:
+                # Keep the longest prefix of original gaps that fits in O(G) bytes before falling back.
+                gap_sizes = [element_size(g) for g in orig_gaps]
+                prefix_sum = sum(gap_sizes)
+                kept_prefix = None
+                for keep in range(len(orig_gaps) - 1, 0, -1):
+                    prefix_sum -= gap_sizes[keep]
+                    dropped = len(orig_gaps) - keep
+                    base = size(dict(result, gaps=[], gaps_truncated=True, omitted_gaps=dropped))
+                    if base + prefix_sum + 2 * keep + 2 <= budget:
+                        kept_prefix = keep
+                        break
+                if kept_prefix is not None:
+                    result["gaps"] = orig_gaps[:kept_prefix]
+                    result["gaps_truncated"] = True
+                    result["omitted_gaps"] = len(orig_gaps) - kept_prefix
+                else:
+                    candidate = dict(result, gaps=compact_gaps, gaps_truncated=True, omitted_gaps=len(orig_gaps))
+                    if size(candidate) < env_size:
+                        result.update(gaps=compact_gaps, gaps_truncated=True, omitted_gaps=len(orig_gaps))
+            else:
+                candidate = dict(result, gaps=compact_gaps, gaps_truncated=True, omitted_gaps=len(orig_gaps))
+                if size(candidate) < env_size:
+                    result.update(gaps=compact_gaps, gaps_truncated=True, omitted_gaps=len(orig_gaps))
 
     # Pack lineage in exact O(L) without fixed byte reserves or repeated array serialization.
     current_size = size(result)
@@ -113,9 +158,8 @@ def summary(memory, *, budget, file="", kind="", package=""):
     # Track exact UTF-8 byte length incrementally in O(N) without re-serializing
     # the full report, accounting for array framing, separators, and omitted digits.
     omitted = result["omitted"]
-    for row in ordered:
-        item = stripped(row)
-        item_delta = element_size(item) + (4 if not result["items"] else 2)
+    for item, item_len in zip(stripped_items, item_sizes):
+        item_delta = item_len + (4 if not result["items"] else 2)
         omitted_delta = len(str(omitted - 1)) - len(str(omitted))
         next_size = current_size + item_delta + omitted_delta
         if next_size <= budget:

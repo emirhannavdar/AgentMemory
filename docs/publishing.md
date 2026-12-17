@@ -74,7 +74,7 @@ Wait for the final verification job. Record both index URLs, the tag, commit, wo
 
 After the matching PyPI release is live, publish the root [`server.json`](../server.json) manifest to the official [MCP Registry](https://registry.modelcontextprotocol.io) in this exact five-step order:
 
-1. **Prepare and validate `server.json`.** Confirm `name` (`io.github.emirhannavdar/agentmemory`), `version`, `packages[0].registryType` (`pypi`), `packages[0].identifier` (`agentmemory-local`), `packages[0].version`, and `packages[0].transport.type` (`stdio`, targeting the `agentmemory-mcp` console entry point) match `pyproject.toml`, and run `uv run --locked --offline --no-sync pytest tests/test_release_docs.py -q`.
+1. **Prepare and validate `server.json`.** Confirm `name` (`io.github.emirhannavdar/agentmemory`), `version`, `packages[0].registryType` (`pypi`), `packages[0].identifier` (`agentmemory-local`), `packages[0].version`, and `packages[0].transport.type` (`stdio`) match `pyproject.toml`, confirm how `uvx` invokes the `agentmemory-mcp` console entry point for the target release, and run `uv run --locked --offline --no-sync pytest tests/test_release_docs.py -q`.
 2. **Confirm the PyPI ownership marker in `docs/PYPI.md`.** Because `pyproject.toml` sets `readme = "docs/PYPI.md"`, verify `docs/PYPI.md` includes the package description and the exact HTML comment:
    ```markdown
    <!-- mcp-name: io.github.emirhannavdar/agentmemory -->

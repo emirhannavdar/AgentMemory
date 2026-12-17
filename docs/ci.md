@@ -2,7 +2,7 @@
 
 The CI workflow runs the core test suite and a clean Codex setup on Windows, Linux, and macOS with Python 3.12. It runs on pull requests and pushes to `main`. The workflow uses the committed dependency lockfile and requires no agent accounts or model downloads for the core job.
 
-The clean setup check builds a fresh runtime-only virtual environment from the source checkout. It registers AgentMemory in a temporary Git worktree, repeats setup, and runs `doctor --mcp` as a separate command. It verifies the thirteen MCP tools, the bound worktree and database paths, and that Git ignores the unchanged project-local configuration. The check uses a temporary database path and asserts setup did not create it.
+The clean setup check builds a fresh runtime-only virtual environment from the source checkout. It registers AgentMemory in a temporary Git worktree, repeats setup, and runs `doctor --mcp` as a separate command. It verifies every required source MCP tool (currently fourteen tools on `main`, checked live by `doctor --mcp`), the bound worktree and database paths, and that Git ignores the unchanged project-local configuration. The check uses a temporary database path and asserts setup did not create it.
 
 Run the core CI checks locally from the repository root:
 

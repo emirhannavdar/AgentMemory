@@ -173,11 +173,11 @@ agentmemory setup --client codex
 agentmemory doctor --mcp
 ```
 
-Restart the client and approve the server if prompted. Open **Agents** to inspect the worktree and database. Published 0.1.0 exposes twelve MCP tools; the source checkout after 0.1.0 adds read-only `git_architecture` (thirteen tools total). Check the client separately by asking it to read a finding.
+Restart the client and approve the server if prompted. Open **Agents** to inspect the worktree and database. Published `0.1.0` exposes twelve MCP tools; the current source checkout after `0.1.0` adds read-only `git_architecture` and `git_diff_preflight` (fourteen tools total; verify live with `agentmemory doctor --mcp`). Check the client separately by asking it to read a finding.
 
 | Purpose | MCP tools |
 | --- | --- |
-| Review a project or proposed edit | `git_onboarding`, `git_preflight`, `git_architecture` (source) |
+| Review a project or proposed edit | `git_onboarding`, `git_preflight`, `git_architecture` (source), `git_diff_preflight` (source) |
 | Read a saved Git scan | `git_overview`, `git_findings`, `git_explain` |
 | Remember decisions | `memory_store`, `memory_get`, `memory_search` |
 | Reuse fixes | `error_store`, `error_search` |
