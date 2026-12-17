@@ -2,12 +2,23 @@
 
 Updated **2026-12-17**. Current development **Phase 3 — Intelligent and Reliable Memory**. Phase 2 host validation continues.
 
-## Release 0.2.0 preparation
+## Stable release 0.2.0
 
-- **Historical risk analysis (#64, #68)** — Added read-only file-level review priority (`git risk`, dashboard and opt-in `git_preflight(include_risk=true)`), keeping incomplete scan coverage explicit as `unknown` while separating unrelated repository-wide exclusions from file-level lineage coverage.
-- **Git Architecture** — Added shared read-only package, module, cycle, entry point, unresolved import and topology-based layer analysis via `git architecture`, `git_architecture` MCP tool, and **Git Intelligence → Architecture**. See [Git Architecture](git-architecture.md) and [ADR 0013](decisions/0013-git-architecture.md).
-- **Git Diff Preflight & V1 Reintroduction Checks (#86, #87)** — Added read-only `git preflight --staged/--working-tree/--base` and `git_diff_preflight` MCP tool (14 MCP tools total in `0.2.0`; verify live with `agentmemory doctor --mcp`), with strict UTF-8 byte-budget enforcement across manifest issues, single-snapshot consistency, and `packaging.requirements` dependency parsing (`FORMAT = 7`). See [Diff preflight guide](preflight.md#diff-preflight-and-reintroduction-checks).
-- **MCP Registry readiness (#66)** — Added the `agentmemory-local` console script, validated `2025-12-11` `server.json`, PyPI `<!-- mcp-name: io.github.emirhannavdar/agentmemory -->` ownership marker in `docs/PYPI.md`, and manual GitHub OIDC publishing workflow.
+[PyPI](https://pypi.org/project/agentmemory-local/0.2.0/) · [Release and checksums](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.2.0) · [TestPyPI](https://test.pypi.org/project/agentmemory-local/0.2.0/) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.emirhannavdar%2Fagentmemory) · [Announcement](https://github.com/emirhannavdar/AgentMemory/discussions/114)
+
+Commit `e7930ba53b4d4d87f0d7ae4bac6754c5ec58f87c` passed [Windows, Linux and macOS release validation](https://github.com/emirhannavdar/AgentMemory/actions/runs/50044058586) and [4-platform CI including Ubuntu Chromium](https://github.com/emirhannavdar/AgentMemory/actions/runs/50039637719). Downloads from [TestPyPI](https://github.com/emirhannavdar/AgentMemory/actions/runs/50046958995), GitHub Releases, and [PyPI](https://github.com/emirhannavdar/AgentMemory/actions/runs/50047244330) matched these exact SHA-256 digests:
+
+```text
+d122d98bdaef34cec4201ed8ca7c3226fecbf1a061d0a1e4d99a092e48858284  agentmemory_local-0.2.0-py3-none-any.whl
+54d4396319019ae138a3d990f41c3e3dbcdc713b0c7d7d57773b4010d2da28d3  agentmemory_local-0.2.0.tar.gz
+```
+
+After verifying the live PyPI ownership marker (`<!-- mcp-name: io.github.emirhannavdar/agentmemory -->`), [Publish MCP Registry](https://github.com/emirhannavdar/AgentMemory/actions/runs/50047526127) published `io.github.emirhannavdar/agentmemory` `0.2.0` to `registry.modelcontextprotocol.io` via GitHub OIDC. An isolated `uvx --no-config` launch against the published `0.2.0` wheel in a disposable Git repository verified MCP `initialize` + `tools/list` returning all **14 tools** over protocol `2026-07-28`. Live authenticated Claude Code and Cursor handoffs remain open for community verification.
+
+- **Historical risk analysis (#64, #68)** — Read-only file-level review priority (`git risk`, dashboard and opt-in `git_preflight(include_risk=true)`), keeping genuinely incomplete scan coverage explicit as `unknown` while separating unrelated repository-wide exclusions from file-level lineage coverage.
+- **Git Architecture** — Shared read-only package, module, cycle, entry point, unresolved import and topology-based layer analysis via `git architecture`, `git_architecture` MCP tool, and **Git Intelligence → Architecture**. See [Git Architecture](git-architecture.md) and [ADR 0013](decisions/0013-git-architecture.md).
+- **Git Diff Preflight & V1 Reintroduction Checks (#86, #87)** — Read-only `git preflight --staged/--working-tree/--base` and `git_diff_preflight` MCP tool (14 MCP tools total in `0.2.0`; verify live with `agentmemory doctor --mcp`), with strict UTF-8 byte-budget enforcement across manifest issues, single-snapshot consistency, and `packaging.requirements` dependency parsing (`FORMAT = 7`). See [Diff preflight guide](preflight.md#diff-preflight-and-reintroduction-checks).
+- **Official MCP Registry (#66)** — Exposes `agentmemory-local` console script alongside `agentmemory` and `agentmemory-mcp`, validated `2025-12-11` `server.json`, live PyPI ownership marker, and manual GitHub OIDC publishing workflow.
 
 ## Stable release 0.1.0
 

@@ -72,7 +72,7 @@ Wait for the final verification job. Record both index URLs, the tag, commit, wo
 
 ## 7. Publish to the official MCP Registry (`registry.modelcontextprotocol.io`)
 
-> **Current status (pending `0.2.0`):** Published PyPI `0.1.0` exposes 12 MCP tools and contains **neither** the `<!-- mcp-name: io.github.emirhannavdar/agentmemory -->` PyPI README ownership marker **nor** the `agentmemory-local` console entry point. Both prerequisites exist on `main` (which exposes 14 MCP tools) for the upcoming `0.2.0` release. End-to-end Registry publication and Registry-driven client installation remain **pending** until `0.2.0` is published to PyPI.
+> **Current status (`0.2.0` live):** `agentmemory-local==0.2.0` (14 MCP tools, `agentmemory-local` console script, and the `<!-- mcp-name: io.github.emirhannavdar/agentmemory -->` PyPI README marker) is live on PyPI and published to the Official MCP Registry (`io.github.emirhannavdar/agentmemory` `0.2.0` via [Publish MCP Registry #50047526127](https://github.com/emirhannavdar/AgentMemory/actions/runs/50047526127)). Automated client prompts for required `packageArguments` (`--worktree`) still depend on individual Registry client support; clients that do not prompt require a manual `--worktree` entry.
 
 ### Generated launch command and client worktree binding
 
