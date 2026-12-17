@@ -72,16 +72,32 @@ Wait for the final verification job. Record both index URLs, the tag, commit, wo
 
 ## 7. Publish to the official MCP Registry (`registry.modelcontextprotocol.io`)
 
-After the matching PyPI release is live, publish the root [`server.json`](../server.json) manifest to the official [MCP Registry](https://registry.modelcontextprotocol.io) in this exact five-step order:
+> **Current status (pending `0.2.0`):** Published PyPI `0.1.0` exposes 12 MCP tools and contains **neither** the `<!-- mcp-name: io.github.emirhannavdar/agentmemory -->` PyPI README ownership marker **nor** the `agentmemory-local` console entry point. Both prerequisites exist on `main` (which exposes 14 MCP tools) for the upcoming `0.2.0` release. End-to-end Registry publication and Registry-driven client installation remain **pending** until `0.2.0` is published to PyPI.
 
-1. **Prepare and validate `server.json`.** Confirm `name` (`io.github.emirhannavdar/agentmemory`), `version`, `packages[0].registryType` (`pypi`), `packages[0].identifier` (`agentmemory-local`), `packages[0].version`, and `packages[0].transport.type` (`stdio`) match `pyproject.toml`, confirm how `uvx` invokes the `agentmemory-mcp` console entry point for the target release, and run `uv run --locked --offline --no-sync pytest tests/test_release_docs.py -q`.
+### Generated launch command and client worktree binding
+
+Standard MCP Registry clients targeting `registryType: "pypi"` with `runtimeHint: "uvx"` assemble the launch command from `server.json` as:
+
+```sh
+uvx --no-config agentmemory-local==<version> --worktree /absolute/path/to/your/git-worktree
+```
+
+- **Executable selection:** `pyproject.toml` exposes `agentmemory-local = "agentmemory.mcp_server:main"` alongside `agentmemory` (CLI) and `agentmemory-mcp` (MCP stdio) so `uvx agentmemory-local==<version>` invokes the MCP server directly.
+- **Mandatory `--worktree` binding:** `agentmemory.mcp_server` requires `--worktree <path>` (exiting with code `2` if omitted) and never guesses the repository from the client's working directory. `server.json` declares `--worktree` (`isRequired: true`, `format: "filepath"`) and optional `--db` under `packageArguments`. Clients that do not prompt for `packageArguments` require a manual configuration entry supplying `--worktree`.
+- **Startup isolation:** `--no-config` prevents `uvx` from reading repository `uv.toml` or `pyproject.toml` files in the current working directory. Note that `uvx` does not pass Python `-I`, so environments with an untrusted `PYTHONPATH` should clear `PYTHONPATH` or prefer `agentmemory setup --client <codex|claude|cursor>` (which launches `python -I -m agentmemory.mcp_server --worktree <path>`).
+
+### Five-step publishing sequence (for `0.2.0` and later)
+
+After the matching PyPI release is live, publish the root [`server.json`](../server.json) manifest to the official [MCP Registry](https://registry.modelcontextprotocol.io) in this exact order:
+
+1. **Prepare and validate `server.json`.** Bump `pyproject.toml` and `server.json` (`version` and `packages[0].version`) together, confirm `name` (`io.github.emirhannavdar/agentmemory`), `packages[0].registryType` (`pypi`), `packages[0].identifier` (`agentmemory-local`), `runtimeHint` (`uvx`), `runtimeArguments` (`--no-config`), `packageArguments` (required `--worktree`, optional `--db`), and `transport.type` (`stdio`) validate against the official `2025-12-11` schema, and run `uv run --locked --offline --no-sync pytest tests/test_release_docs.py -q`.
 2. **Confirm the PyPI ownership marker in `docs/PYPI.md`.** Because `pyproject.toml` sets `readme = "docs/PYPI.md"`, verify `docs/PYPI.md` includes the package description and the exact HTML comment:
    ```markdown
    <!-- mcp-name: io.github.emirhannavdar/agentmemory -->
    ```
-3. **Publish the matching PyPI release** (for example `0.2.0`) containing that `docs/PYPI.md` via steps 3–6 above.
-4. **Verify live PyPI package metadata** exposes the `<!-- mcp-name: io.github.emirhannavdar/agentmemory -->` ownership marker on the published project page / JSON API (`https://pypi.org/pypi/agentmemory-local/json`).
-5. **Publish `server.json` to `registry.modelcontextprotocol.io`** using the official `mcp-publisher` CLI (authenticated with GitHub for the `io.github.emirhannavdar/*` namespace) and confirm the entry resolves cleanly in the registry.
+3. **Publish the matching PyPI release** (for example `0.2.0`) containing both that `docs/PYPI.md` and the `agentmemory-local` console script via steps 3–6 above.
+4. **Verify live PyPI package metadata** exposes `<!-- mcp-name: io.github.emirhannavdar/agentmemory -->` in the published description on `https://pypi.org/pypi/agentmemory-local/json` (independently from the local `docs/PYPI.md` file).
+5. **Publish `server.json` to `registry.modelcontextprotocol.io`** using the official `mcp-publisher` CLI (authenticated with GitHub for the `io.github.emirhannavdar/*` namespace) and verify Registry-generated installation in a disposable Git worktree.
 
 ## Failure recovery
 

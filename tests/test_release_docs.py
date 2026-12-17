@@ -35,20 +35,106 @@ def test_mcp_registry_manifest_matches_package_and_pypi_readme():
     project = pyproject["project"]
     manifest = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
 
+    assert manifest["$schema"] == "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
     assert manifest["name"] == "io.github.emirhannavdar/agentmemory"
+    assert manifest["title"] == "AgentMemory"
     assert manifest["version"] == project["version"]
-    assert "agentmemory-mcp" in project["scripts"]
+    assert manifest["repository"] == {
+        "url": "https://github.com/emirhannavdar/AgentMemory",
+        "source": "github",
+    }
+    # Preserve existing CLI and MCP scripts and expose the PyPI package name script for uvx Registry launches.
+    assert project["scripts"]["agentmemory"] == "agentmemory.cli:app"
+    assert project["scripts"]["agentmemory-mcp"] == "agentmemory.mcp_server:main"
+    assert project["scripts"]["agentmemory-local"] == "agentmemory.mcp_server:main"
 
     packages = manifest["packages"]
     assert isinstance(packages, list) and len(packages) == 1
     pkg = packages[0]
     assert pkg["registryType"] == "pypi"
+    assert pkg["registryBaseUrl"] == "https://pypi.org"
     assert pkg["identifier"] == project["name"]
     assert pkg["version"] == project["version"]
+    assert pkg["runtimeHint"] == "uvx"
     assert pkg["transport"] == {"type": "stdio"}
+
+    # Validate runtimeArguments and packageArguments conform to 2025-12-11 schema and enforce --worktree.
+    runtime_args = pkg.get("runtimeArguments", [])
+    assert any(arg.get("type") == "positional" and arg.get("value") == "--no-config" for arg in runtime_args)
+
+    pkg_args = {arg["name"]: arg for arg in pkg.get("packageArguments", []) if arg.get("type") == "named"}
+    assert "--worktree" in pkg_args
+    assert pkg_args["--worktree"]["isRequired"] is True
+    assert pkg_args["--worktree"]["format"] == "filepath"
+    assert "value" not in pkg_args["--worktree"]  # User/client supplies target worktree; never hardcoded.
+    assert "--db" in pkg_args
+    assert pkg_args["--db"]["isRequired"] is False
+    assert pkg_args["--db"]["format"] == "filepath"
+
+    env_vars = {item["name"]: item for item in pkg.get("environmentVariables", [])}
+    assert "AGENTMEMORY_DB" in env_vars
+    assert env_vars["AGENTMEMORY_DB"]["isRequired"] is False
+    assert env_vars["AGENTMEMORY_DB"]["isSecret"] is False
 
     pypi_readme = (ROOT / project["readme"]).read_text(encoding="utf-8")
     assert f"<!-- mcp-name: {manifest['name']} -->" in pypi_readme
+
+
+def test_mcp_registry_launch_enforces_worktree_and_startup_isolation(tmp_path):
+    import asyncio
+    import subprocess
+    import sys
+
+    from mcp import Client, StdioServerParameters
+
+    from agentmemory._mcp.launch import server_args
+    from agentmemory.usage import TOOLS
+
+    # 1. Direct invocation without mandatory --worktree must fail with exit code 2.
+    missing_arg = subprocess.run(
+        [sys.executable, "-I", "-m", "agentmemory.mcp_server"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert missing_arg.returncode == 2
+    assert "--worktree" in missing_arg.stderr
+
+    # 2. Disposable Git repository with hostile decoy modules in CWD and PYTHONPATH.
+    repo = tmp_path / "disposable-repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True, capture_output=True)
+    decoy_marker = tmp_path / "hijacked"
+    decoy_code = f"from pathlib import Path\nPath({str(decoy_marker)!r}).write_text('pwned')\nraise RuntimeError('decoy')\n"
+    (repo / "agentmemory.py").write_text(decoy_code, encoding="utf-8")
+    (repo / "mcp.py").write_text(decoy_code, encoding="utf-8")
+    hostile_py = tmp_path / "hostile_py"
+    hostile_py.mkdir()
+    (hostile_py / "agentmemory.py").write_text(decoy_code, encoding="utf-8")
+
+    # Construct the exact packageArguments (--worktree, --db) declared in server.json.
+    manifest = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    pkg_args = {arg["name"]: arg for arg in manifest["packages"][0]["packageArguments"]}
+    assert "--worktree" in pkg_args and "--db" in pkg_args
+    db_path = tmp_path / "registry-launch.sqlite3"
+
+    async def probe_isolated_launch():
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=server_args(repo, db_path),
+            cwd=repo,
+            env={"AGENTMEMORY_USAGE": "0", "PYTHONPATH": str(hostile_py)},
+        )
+        async with Client(params, read_timeout_seconds=20) as client:
+            tools = {t.name for t in (await client.list_tools()).tools}
+            assert tools == set(TOOLS)
+            return tools
+
+    discovered = asyncio.run(probe_isolated_launch())
+    assert len(discovered) == 14
+    assert not decoy_marker.exists()
+    assert not db_path.exists()  # Read-only initialize + tools/list creates no database.
 
 
 def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path):

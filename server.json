@@ -11,9 +11,44 @@
   "packages": [
     {
       "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
       "identifier": "agentmemory-local",
       "version": "0.1.0",
       "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "positional",
+          "value": "--no-config",
+          "description": "Ignore repository uv.toml and pyproject.toml files in the working directory."
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--worktree",
+          "description": "Absolute path to the Git worktree to bind this MCP server to.",
+          "format": "filepath",
+          "isRequired": true,
+          "placeholder": "/absolute/path/to/your/git-worktree"
+        },
+        {
+          "type": "named",
+          "name": "--db",
+          "description": "Optional path to override the local SQLite memory database.",
+          "format": "filepath",
+          "isRequired": false,
+          "placeholder": "/absolute/path/to/memory.sqlite3"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "AGENTMEMORY_DB",
+          "description": "Optional SQLite database path override when --db is omitted.",
+          "format": "filepath",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ],
       "transport": {
         "type": "stdio"
       }

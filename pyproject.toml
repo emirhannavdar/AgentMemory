@@ -33,6 +33,7 @@ Issues = "https://github.com/emirhannavdar/AgentMemory/issues"
 [project.scripts]
 agentmemory = "agentmemory.cli:app"
 agentmemory-mcp = "agentmemory.mcp_server:main"
+agentmemory-local = "agentmemory.mcp_server:main"
 
 [project.optional-dependencies]
 semantic = [
