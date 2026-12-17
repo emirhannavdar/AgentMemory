@@ -4,7 +4,9 @@ import typer
 
 from ..git_intelligence.architecture.service import analyze as analyze_architecture
 from ..git_intelligence.decision_links.service import change
+from ..git_intelligence.preflight.diff_service import analyze_diff
 from ..git_intelligence.preflight.service import analyze
+from ..git_intelligence.reader import ScanError
 from .context import DatabaseOption
 from .git import Json, run
 from .git_packages import git
@@ -28,13 +30,46 @@ def architecture(
 
 @git.command()
 def preflight(
-    file: Files,
+    file: Annotated[list[str] | None, typer.Option("--file")] = None,
+    staged: bool = typer.Option(False, "--staged", help="Inspect staged index changes."),
+    working_tree: bool = typer.Option(False, "--working-tree", help="Inspect tracked working-tree changes."),
+    base: str | None = typer.Option(None, "--base", help="Inspect committed changes since a local base ref."),
+    include_risk: bool = typer.Option(True, "--include-risk/--no-include-risk", help="Include historical risk in diff preflight."),
     db: DatabaseOption = None,
     depth: Depth = 1,
     byte_budget: ByteBudget = None,
     as_json: Json = False,
 ):
-    """Review decisions, historical evidence and tests before editing."""
+    """Review decisions, historical evidence, reintroductions and tests before editing or committing."""
+    diff_modes = [
+        name
+        for name, enabled in (("staged", staged), ("working_tree", working_tree), ("base", base is not None))
+        if enabled
+    ]
+    if len(diff_modes) > 1:
+        typer.echo("Choose only one of --staged, --working-tree, or --base.", err=True)
+        raise typer.Exit(2)
+    if diff_modes and file:
+        typer.echo("Do not combine --file with --staged, --working-tree, or --base.", err=True)
+        raise typer.Exit(2)
+    if diff_modes:
+        target = diff_modes[0]
+        run(
+            db,
+            as_json,
+            lambda m: analyze_diff(
+                m,
+                target=target,
+                base_ref=base or "",
+                depth=depth,
+                include_risk=include_risk,
+                budget=byte_budget,
+            ),
+        )
+        return
+    if not file:
+        typer.echo("Provide --file PATH or one of --staged, --working-tree, or --base REF.", err=True)
+        raise typer.Exit(2)
     run(db, as_json, lambda m: analyze(m, "preflight", files=file, depth=depth, budget=byte_budget))
 
 

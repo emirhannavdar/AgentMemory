@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add read-only Git Diff Preflight (`agentmemory git preflight --staged/--working-tree/--base` and `git_diff_preflight` MCP tool, 14 tools total on `main`) with deterministic V1 reintroduction detection for removed dependencies, exact reverted blobs, and deleted files (#86, #87).
 - Separate file-level historical risk coverage from unrelated repository-wide non-history exclusions (such as binary assets or excluded files elsewhere in the tree), exposing `coverage` (`complete`, `file_complete`, `incomplete`) and `coverage_reason` consistently across CLI, MCP, and Dashboard (#68).
 - Distinguish incomplete dependency graph coverage (`Unknown / Incomplete` cycle status, `isolation_status: "unknown"`, and conservative layer withholding in packages with truncated/unparsed Python imports) from verified complete packages, pack `git_explain` lineage budgets in exact O(L + N) UTF-8 bytes without fixed reserves, and separate `fully_inspected`, `partially_inspected`, and `skipped` scan metrics.
 - Report Python import parser truncation counts and coverage gaps explicitly instead of silently dropping imports past the 60-item or byte limit (`FORMAT = 5`). Refresh existing Git scans once to pick up the updated parser format.

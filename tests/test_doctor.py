@@ -80,7 +80,7 @@ def test_doctor_checks_real_mcp_handshake_without_creating_a_database(tmp_path, 
 
     assert result.exit_code == 0, result.output
     assert "[PASS] Git" in result.output
-    assert "[PASS] MCP stdio" in result.output and "13 required tools" in result.output
+    assert "[PASS] MCP stdio" in result.output and "14 required tools" in result.output
     assert not database.exists()
 
 
@@ -92,5 +92,5 @@ def test_ordinary_subprocess_pipes_negotiate_mcp_without_creating_a_database(tmp
     version, tools = probe_legacy_stdio(tmp_path, database)
 
     assert version == "2025-11-25"
-    assert tools == {"memory_store", "memory_get", "memory_search", "session_checkpoint", "session_resume", "error_store", "error_search", "git_overview", "git_findings", "git_explain", "git_preflight", "git_onboarding", "git_architecture"}
+    assert tools == {"memory_store", "memory_get", "memory_search", "session_checkpoint", "session_resume", "error_store", "error_search", "git_overview", "git_findings", "git_explain", "git_preflight", "git_diff_preflight", "git_onboarding", "git_architecture"}
     assert not database.exists()

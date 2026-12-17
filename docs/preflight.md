@@ -2,6 +2,26 @@
 
 RC4 adds two read-only MCP tools and local review controls. In a Git worktree, run `agentmemory git scan --dry-run` and review the intended scope. Then run `agentmemory git scan --limit 200`. For an existing RC3 scan use `agentmemory git refresh` to rebuild the cache under the same settings. A new scan format resets the previous comparison baseline. Run another scan after a commit to compare again.
 
+## Diff preflight and reintroduction checks (source checkout)
+
+Available in the source checkout after 0.1.0. Inspect staged index changes, tracked working-tree changes, or committed changes against a local base revision without persisting raw diff hunks or executing repository code:
+
+```sh
+agentmemory git preflight --staged --json
+agentmemory git preflight --working-tree --json
+agentmemory git preflight --base main --byte-budget 8192 --json
+```
+
+For MCP, call read-only `git_diff_preflight` with `{"target":"staged","byte_budget":8192}` (or `"working_tree"` / `"base"` with `base_ref`). Diff preflight disables external diff helpers and textconv filters, ignores untracked files by default, caps inspection to 20 changed files, and never runs `git fetch`, `git checkout`, or an implicit scan.
+
+When a saved scan is available, deterministic V1 reintroduction detection checks three observed signals:
+
+- **Dependency reintroduction:** a manifest (`pyproject.toml` or `package.json`) adds a dependency previously removed in scanned history.
+- **Exact reverted blob restoration:** a changed file's Git blob hash matches a blob previously reverted or inverted.
+- **Previously deleted file restoration:** a newly added file path matches a file deleted in an earlier scanned commit.
+
+Every reintroduction item cites the historical commit SHA, any linked decision or error IDs, and an explicit limitation noting that a historical removal or revert explains *what* changed rather than *why*. Removed configuration-key and function-level similarity checks are outside V1.
+
 ## Historical risk analysis
 
 Available in the source checkout after 0.1.0. Run these commands in the target repository, replacing the checkout and file paths. Use the same `--db` for both commands if you use a custom database.

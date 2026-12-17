@@ -7,15 +7,19 @@ from ..._mcp.context_budget import measurement
 
 
 def priority(row):
+    if row["kind"] == "reintroduced_change":
+        return -5
     if row["kind"] == "risk":
         return {"high": -4, "unknown": -3, "medium": -2, "low": -1}[row["level"]]
     if row.get("status") == "needs_review":
         return 0
     return {
         "decision": 1,
+        "diff_dependency": 1,
         "error": 2,
         "revert": 3,
         "inverse": 3,
+        "diff_change": 4,
         "manifest": 4,
         "package_context": 4,
         "dependent": 5,
