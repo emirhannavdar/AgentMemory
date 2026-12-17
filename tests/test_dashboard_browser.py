@@ -18,7 +18,7 @@ from agentmemory.storage import add_decision, initialize_storage
 
 
 @pytest.fixture
-def browser_page(tmp_path, monkeypatch, request):
+def browser_page(tmp_path, tmp_path_factory, monkeypatch, request):
     require_browser = os.environ.get("AGENTMEMORY_REQUIRE_BROWSER") == "1"
     if require_browser:
         try:
@@ -36,8 +36,9 @@ def browser_page(tmp_path, monkeypatch, request):
         else:
             default_browsers = Path.home() / ".cache" / "ms-playwright"
         monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(default_browsers))
+    browser_home = tmp_path_factory.mktemp("browser-home")
     for variable in ("LOCALAPPDATA", "HOME", "XDG_DATA_HOME"):
-        monkeypatch.setenv(variable, str(tmp_path))
+        monkeypatch.setenv(variable, str(browser_home))
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     memory = Dashboard(tmp_path, resolve_git_project(tmp_path), tmp_path / "ui.sqlite3")
     with closing(sqlite3.connect(memory.database)) as db, db:

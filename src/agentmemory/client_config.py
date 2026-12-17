@@ -131,6 +131,31 @@ def _save_config(path: Path, original: bytes | None, updated: bytes) -> None:
         draft.replace(path)
 
 
+def preview_client_registration(
+    client: ClientName, worktree: Path, command: str, args: list[str],
+) -> tuple[Path, bool]:
+    """Validate and preview a client registration without writing any files."""
+    relative = CONFIG_PATHS[client]
+    path = worktree / relative
+    try:
+        if path.is_symlink() or path.parent.resolve() != path.parent:
+            raise SetupError(f"The client configuration path is redirected. Check {relative} before setup.")
+        original = _read_config(path)
+        updated = _server_config(client, original, command, args)
+        if updated is None:
+            return path, False
+        if _git_status(worktree, "ls-files", "--error-unmatch", "--", relative) == 0:
+            raise SetupError(f"{relative} is tracked by Git. Setup keeps machine-specific paths out of tracked files.")
+    except PermissionError as error:
+        raise SetupError(
+            f"Read access to the local {relative} registration was denied. "
+            "Check file permissions, then retry."
+        ) from error
+    except (OSError, RuntimeError, ValueError, ProjectResolutionError) as error:
+        raise SetupError(f"Could not safely inspect {relative}. Check its format and permissions.") from error
+    return path, True
+
+
 def register_client(
     client: ClientName, worktree: Path, command: str, args: list[str],
 ) -> tuple[Path, bool]:

@@ -48,7 +48,7 @@ async def verify():
     )
     async with Client(parameters, read_timeout_seconds=20) as client:
         tools = {item.name for item in (await client.list_tools()).tools}
-        assert tools == {"memory_store", "memory_get", "memory_search", "session_checkpoint", "session_resume", "error_store", "error_search", "git_overview", "git_findings", "git_explain", "git_preflight", "git_diff_preflight", "git_onboarding", "git_architecture"}, tools
+        assert tools == {"memory_store", "memory_get", "memory_search", "session_checkpoint", "session_resume", "error_store", "error_search", "git_overview", "git_findings", "git_explain", "git_preflight", "git_diff_preflight", "git_onboarding", "git_architecture", "git_architecture_diff", "git_dependency_history"}, tools
 
         async def call(tool, **request):
             result = await client.call_tool(tool, {"request": request})

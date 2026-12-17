@@ -13,6 +13,7 @@ agentmemory git scan --limit 200
 agentmemory git architecture --json
 agentmemory git architecture --package apps/web --json
 agentmemory git architecture --budget 8192 --json
+agentmemory git architecture --compare --json   # source checkout: compare current vs previous saved scan
 ```
 
 Use the same `--db` option after each subcommand when using a custom SQLite database. Pass `--budget` (1,024 to 32,768 UTF-8 bytes) to reproduce MCP byte-budget packing from the CLI; omit it for unbudgeted CLI output.
@@ -40,7 +41,7 @@ Open **Git Intelligence → Architecture** to:
 Architecture analysis reuses the existing scan and workspace graph (`import`, `package`, `package_edge`, `unresolved` and manifest `entries`) without changing the scan format.
 
 - **Python** — Workspace packages (`uv`), manifest script entry points, validated internal module imports (full dotted import paths are verified against module paths in the same package so external imports like `thirdparty.utils` never create false edges to `local/utils.py`), ambiguous same-named modules and missing/unresolved imports (excluding standard library modules and declared manifest dependencies).
-- **JavaScript and TypeScript** — Workspace packages (`npm` and `pnpm`), package dependency edges, unresolved workspace references and `package.json` entry points (`main`, `module`, `bin`). File-level JS/TS imports are not parsed statically yet, so JS/TS source files remain `unclassified` and the dashboard visual falls back to the package graph when package edges exist without module edges.
+- **JavaScript and TypeScript** — Workspace packages (`npm` and `pnpm`), package dependency edges, unresolved workspace references, `package.json` entry points (`main`, `module`, `bin`), and zero-execution static relative imports/exports/CommonJS `require()` (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, including `index.*` directory entries and `.js` → `.ts`/`.tsx` ESM mappings). External bare specifiers (such as `react` or `@org/ui`), dynamic `import(expr)` / `require(expr)` calls, and `tsconfig` path aliases are not resolved to local files.
 - **Cycle presence vs. listed examples** — Exact cycle presence (`has_cycles`, `cyclic_components`, `cyclic_nodes`) comes from linear-time Tarjan strongly connected components, independent of elementary cycle listing caps (`length_limit`, `count_limit`, deterministic graph-wide `visit_limit`, `package_overview`, or `byte_budget`). Incomplete examples are always flagged explicitly.
 - **Commit attribution** — File and edge citations use the first real file-change commit per path in Git `--topo-order` (matching `git_finding` `rowid` order), ignoring derived events and resilient to same-second or reversed commit timestamps.
 - **Other languages** — Non-Python/JS/TS source files are excluded from this initial scope and noted in `notes`.

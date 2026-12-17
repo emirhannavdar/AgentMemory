@@ -12,6 +12,7 @@ from packaging.utils import canonicalize_name
 
 from ..secret_filter import SecretDetectedError, reject_secrets
 from .history import MANIFESTS
+from .js_imports import JS_EXTENSION_SET, js_source, resolve_js_relative_targets
 from .python_imports import relative_targets
 from .workspaces import npm, pnpm, uv
 from .workspaces.discovery import nearest
@@ -23,6 +24,8 @@ LANGUAGES = {
     ".tsx": "TypeScript",
     ".js": "JavaScript",
     ".jsx": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
     ".rs": "Rust",
     ".go": "Go",
     ".java": "Java",
@@ -286,6 +289,89 @@ def parse_javascript_dependencies(doc):
     return accepted, filtered, None
 
 
+def _safe_constraint(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        return ""
+    try:
+        reject_secrets(cleaned)
+    except SecretDetectedError:
+        return ""
+    return cleaned[:80] if len(cleaned) <= 80 and cleaned.isprintable() else ""
+
+
+def parse_python_dependency_details(doc):
+    """Extract manifest-declared Python dependency constraints and groups (runtime/optional/dev)."""
+    if not isinstance(doc, dict):
+        return {}
+    details = {}
+
+    def record(raw_list, group):
+        if not isinstance(raw_list, list):
+            return
+        for raw_spec in raw_list:
+            if not isinstance(raw_spec, str):
+                continue
+            cleaned = raw_spec.strip()
+            if not cleaned:
+                continue
+            try:
+                reject_secrets(cleaned)
+                req = Requirement(cleaned)
+            except (SecretDetectedError, InvalidRequirement):
+                continue
+            if req.url is not None:
+                continue
+            norm = canonicalize_name(req.name)
+            if not valid_package_name(norm, ecosystem="python"):
+                continue
+            constraint = _safe_constraint(str(req.specifier))
+            details.setdefault(norm, {"constraint": constraint, "group": group})
+
+    project = doc.get("project", {})
+    if isinstance(project, dict):
+        record(project.get("dependencies", []), "runtime")
+        optional = project.get("optional-dependencies", {})
+        if isinstance(optional, dict):
+            for key in sorted(optional):
+                record(optional[key], "optional")
+    groups = doc.get("dependency-groups", {})
+    if isinstance(groups, dict):
+        for key in sorted(groups):
+            record(groups[key], "dev")
+    return details
+
+
+def parse_javascript_dependency_details(doc):
+    """Extract manifest-declared npm dependency constraints and groups."""
+    if not isinstance(doc, dict):
+        return {}
+    group_map = (
+        ("dependencies", "runtime"),
+        ("devDependencies", "dev"),
+        ("peerDependencies", "peer"),
+        ("optionalDependencies", "optional"),
+    )
+    details = {}
+    for section, group in group_map:
+        block = doc.get(section)
+        if not isinstance(block, dict):
+            continue
+        for raw_name, raw_spec in block.items():
+            if not isinstance(raw_name, str) or not isinstance(raw_spec, str):
+                continue
+            try:
+                reject_secrets(raw_name, raw_spec)
+            except SecretDetectedError:
+                continue
+            cleaned = raw_name.strip()
+            if not cleaned or cleaned != raw_name or not valid_package_name(cleaned, ecosystem="javascript"):
+                continue
+            norm = cleaned.lower()
+            details.setdefault(norm, {"constraint": _safe_constraint(raw_spec), "group": group})
+    return details
+
+
 def python_manifest(text):
     doc = tomllib.loads(text)
     project = doc.get("project", {})
@@ -299,8 +385,10 @@ def python_manifest(text):
     if error_reason is not None:
         raise ValueError(error_reason)
     dependencies = sorted(accepted)
+    details = parse_python_dependency_details(doc)
     result = dict(
         dependencies=dependencies,
+        dependency_details=details,
         _workspace=uv.metadata(doc, dependencies),
         entries=names(project.get("scripts", {}).values()),
         runtime=runtime(project.get("requires-python", "")),
@@ -326,6 +414,7 @@ def javascript(text):
         spaces = spaces.get("packages", [])
     result = dict(
         dependencies=sorted(accepted),
+        dependency_details=parse_javascript_dependency_details(doc),
         _workspace=npm.metadata(doc, spaces),
         entries=names(entries),
         runtime=runtime(doc.get("engines", {}).get("node", "")),
@@ -364,6 +453,8 @@ def parser(path):
         return javascript
     if name.endswith(".py"):
         return python_source
+    if PurePosixPath(path).suffix in JS_EXTENSION_SET:
+        return js_source
     if name.lower().endswith(".md") and re.search("readme|adr|decisions", path.lower()):
         return headings
 
@@ -389,11 +480,15 @@ def code_map(tree, facts, emit, manifests):
     roots = {str(p) for p in packages}
     modules = {}
     python_packages = {}
+    js_packages = {}
     for path in tree:
+        suffix = PurePosixPath(path).suffix
         if path.endswith(".py"):
             root = nearest(path, roots)
             python_packages[path] = root
             modules.setdefault((root, PurePosixPath(path).stem), []).append(path)
+        elif suffix in JS_EXTENSION_SET:
+            js_packages[path] = nearest(path, roots)
     for path, blob in tree.items():
         file = PurePosixPath(path)
         package = next((p for p in file.parents if p in packages), PurePosixPath("."))
@@ -413,7 +508,7 @@ def code_map(tree, facts, emit, manifests):
             role = "migration"
         elif file.suffix == ".py":
             role = "module"
-        data = {k:v for k,v in facts.get((path, blob), {}).items() if k != "_workspace"}
+        data = {k:v for k,v in facts.get((path, blob), {}).items() if k not in {"_workspace", "dependency_details"}}
         manifest_path = (package / "pyproject.toml").as_posix()
         manifest = manifests.get((manifest_path, tree.get(manifest_path)))
         if manifest is not None:
@@ -454,7 +549,13 @@ def code_map(tree, facts, emit, manifests):
                     blob=blob,
                     basis="inferred",
                 )
-        for name, targets in relative_targets(path, str(package), data.get("relative_imports", []), python_packages):
+        if file.suffix == ".py":
+            rel_pairs = relative_targets(path, str(package), data.get("relative_imports", []), python_packages)
+        elif file.suffix in JS_EXTENSION_SET:
+            rel_pairs = resolve_js_relative_targets(path, str(package), data.get("relative_imports", []), js_packages)
+        else:
+            rel_pairs = []
+        for name, targets in rel_pairs:
             if len(targets) == 1 and targets[0] != path:
                 emit(
                     "import",

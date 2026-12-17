@@ -6,6 +6,7 @@ import sys
 
 from packaging.utils import canonicalize_name
 
+from ..js_imports import resolve_js_relative_targets
 from ..python_imports import relative_targets
 
 SUPPORTED_LANGUAGES = {"Python", "JavaScript", "TypeScript"}
@@ -271,6 +272,7 @@ def build_graph(
     # 3. Source module nodes (Python & JS/TS, excluding tests/CI/docs/manifests)
     modules_by_path: dict[str, dict] = {}
     python_packages: dict[str, str] = {}
+    js_packages: dict[str, str] = {}
     all_current_paths: set[str] = set()
     unsupported_languages: set[str] = set()
     has_js_ts_modules = False
@@ -282,6 +284,8 @@ def build_graph(
         pkg_root = row.get("package") or "."
         if language == "Python":
             python_packages[path] = pkg_root
+        elif language in {"JavaScript", "TypeScript"}:
+            js_packages[path] = pkg_root
         if row["kind"] not in {"module", "file", "migration"}:
             continue
         if language not in SUPPORTED_LANGUAGES:
@@ -416,9 +420,47 @@ def build_graph(
 
     for path in sorted(modules_by_path):
         mod = modules_by_path[path]
+        pkg = mod["package"]
+        if mod["language"] in {"JavaScript", "TypeScript"}:
+            for spec, matches in resolve_js_relative_targets(path, pkg, mod["relative_imports"], js_packages):
+                if len(matches) == 1:
+                    target = matches[0]
+                    if target != path and target in modules_by_path:
+                        edge_key = (path, target, spec)
+                        if edge_key not in seen_mod_edges:
+                            seen_mod_edges.add(edge_key)
+                            module_edges.append(
+                                {
+                                    "kind": "module_edge",
+                                    "package": pkg,
+                                    "source": path,
+                                    "target": target,
+                                    "module": spec,
+                                    "via": "relative_import",
+                                    "basis": "inferred",
+                                    "commit": mod["commit"],
+                                }
+                            )
+                    continue
+                unresolved.append(
+                    {
+                        "kind": "unresolved",
+                        "scope": "module",
+                        "package": pkg,
+                        "path": path,
+                        "target": spec,
+                        "reason": (
+                            "Ambiguous relative import matches multiple files"
+                            if matches else "Relative import not matched inside the scanned package"
+                        ),
+                        **({"candidates": matches} if matches else {}),
+                        "basis": "inferred",
+                        "commit": mod["commit"],
+                    }
+                )
+            continue
         if mod["language"] != "Python":
             continue
-        pkg = mod["package"]
         pkg_suffixes = suffixes_by_pkg.get(pkg, {})
         pkg_deps = declared_deps.get(pkg, set()) | root_deps | workspace_names
         for imp in sorted(set(mod["imports"])):
@@ -647,10 +689,10 @@ def build_graph(
         pkg["out_degree"] = pkg_out[pkg_root]
         pkg["in_cycle"] = pkg_root in cyclic_packages
 
-    incomplete_python_packages: set[str] = {
+    incomplete_import_packages: set[str] = {
         mod["package"]
         for mod in modules_by_path.values()
-        if mod["language"] == "Python"
+        if mod["language"] in SUPPORTED_LANGUAGES
         and (
             mod["truncated_imports"]
             or mod["truncated_relative_imports"]
@@ -664,7 +706,7 @@ def build_graph(
         mod["in_degree"] = mod_in[path]
         mod["out_degree"] = mod_out[path]
         mod["in_cycle"] = path in cyclic_modules
-        pkg_truncated = mod["language"] == "Python" and mod["package"] in incomplete_python_packages
+        pkg_truncated = mod["language"] in SUPPORTED_LANGUAGES and mod["package"] in incomplete_import_packages
         mod["package_import_truncated"] = pkg_truncated
         observed_isolated = mod_in[path] == 0 and mod_out[path] == 0
         if not observed_isolated:
@@ -675,7 +717,9 @@ def build_graph(
             mod["isolated"] = False
             mod["observed_isolated"] = True
             mod["isolation_status"] = "unknown"
-            mod["isolation_reason"] = "Incomplete Python import parsing in this package may hide incoming or outgoing edges."
+            mod["isolation_reason"] = (
+                f"Incomplete {mod['language']} import parsing in this package may hide incoming or outgoing edges."
+            )
         else:
             mod["isolated"] = True
             mod["observed_isolated"] = True
@@ -798,7 +842,7 @@ def build_graph(
         )
     if has_js_ts_modules:
         notes.append(
-            "JavaScript/TypeScript file-level imports are not parsed statically; package edges and manifest entries are used."
+            "JavaScript/TypeScript static relative imports are parsed; dynamic imports, bare specifiers, and path aliases are not resolved statically."
         )
     if unsupported_languages:
         notes.append(

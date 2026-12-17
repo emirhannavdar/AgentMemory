@@ -1,5 +1,5 @@
 // Render untrusted architecture evidence only through text nodes.
-function architectureSvg(nodes, edges, cyclicSet) {
+function architectureSvg(nodes, edges, cyclicSet, activeNode = null, onSelectNode = null) {
   const columns = ["entry", "intermediate", "foundation", "unclassified"];
   const labels = {
     entry: "Entry",
@@ -80,30 +80,67 @@ function architectureSvg(nodes, edges, cyclicSet) {
     }
   });
 
+  const connectedNodes = new Set();
+  if (activeNode && positions.has(activeNode)) {
+    connectedNodes.add(activeNode);
+    for (const edge of edges) {
+      if (edge.source === activeNode && positions.has(edge.target)) connectedNodes.add(edge.target);
+      if (edge.target === activeNode && positions.has(edge.source)) connectedNodes.add(edge.source);
+    }
+  }
+  const hasSelection = Boolean(activeNode && positions.has(activeNode));
+
   // Draw node boxes first so arrows terminate visibly outside the actual box boundary.
   for (const [key, pos] of positions.entries()) {
-    const rectClass = pos.selected
-      ? "archNode archNodeSelected"
-      : pos.context
-        ? "archNode archNodeContext"
-        : "archNode";
+    const isActive = hasSelection && key === activeNode;
+    const isConnected = hasSelection && !isActive && connectedNodes.has(key);
+    const isDimmed = hasSelection && !isActive && !isConnected;
+    const groupClasses = ["archNodeGroup"];
+    if (isActive) groupClasses.push("archNodeGroupActive");
+    else if (isConnected) groupClasses.push("archNodeGroupConnected");
+    else if (isDimmed) groupClasses.push("archDimmed");
+
+    const group = make("g", {
+      class: groupClasses.join(" "),
+      tabindex: "0",
+      role: "button",
+      "aria-pressed": isActive ? "true" : "false",
+      "aria-label": "Inspect dependencies for " + key,
+      "data-node": key,
+    });
+    const rectClasses = ["archNode"];
+    if (pos.selected) rectClasses.push("archNodeSelected");
+    else if (pos.context) rectClasses.push("archNodeContext");
+    if (isActive) rectClasses.push("archNodeActive");
     const attrs = {
       x: Math.round(pos.x - pos.halfW),
       y: Math.round(pos.y - pos.halfH),
       width: boxW,
       height: boxH,
       rx: 6,
-      class: rectClass,
+      class: rectClasses.join(" "),
       "data-node": key,
     };
     if (pos.selected) attrs["data-selected"] = "true";
     if (pos.context) attrs["data-context"] = "true";
+    if (isActive) attrs["data-active"] = "true";
     const rect = make("rect", attrs);
-    const labelClass = pos.selected ? "archNodeLabel archNodeLabelSelected" : "archNodeLabel";
+    const labelClass = pos.selected || isActive ? "archNodeLabel archNodeLabelSelected" : "archNodeLabel";
     const text = make("text", { x: pos.x, y: pos.y + 4, "text-anchor": "middle", class: labelClass });
     const short = key.length > 22 ? "…" + key.slice(-20) : key;
     text.textContent = short;
-    svg.append(rect, text);
+    group.append(rect, text);
+    if (onSelectNode) {
+      const activate = () => onSelectNode(key);
+      group.addEventListener("click", activate);
+      group.addEventListener("keydown", ev => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          activate();
+        }
+      });
+    }
+    svg.append(group);
   }
 
   function boxExit(box, dx, dy, pad) {
@@ -126,7 +163,21 @@ function architectureSvg(nodes, edges, cyclicSet) {
     const isCycle = cyclicSet.has(edge.source + "->" + edge.target);
     const dx = b.x - a.x;
     const dy = b.y - a.y;
-    const cls = isCycle ? "archEdge archEdgeCycle" : "archEdge";
+    const edgeClasses = ["archEdge"];
+    if (isCycle) edgeClasses.push("archEdgeCycle");
+    let relation = "";
+    if (hasSelection) {
+      if (edge.source === activeNode) {
+        edgeClasses.push("archEdgeOutgoing");
+        relation = "outgoing";
+      } else if (edge.target === activeNode) {
+        edgeClasses.push("archEdgeIncoming");
+        relation = "incoming";
+      } else {
+        edgeClasses.push("archDimmed");
+      }
+    }
+    const cls = edgeClasses.join(" ");
     if (dx === 0) {
       const side = dy >= 0 ? 1 : -1;
       const sx = Math.round(a.x + side * (a.halfW + 2));
@@ -136,20 +187,20 @@ function architectureSvg(nodes, edges, cyclicSet) {
       const ctrlX = Math.round(a.x + side * (a.halfW + 30));
       const ctrlY = Math.round((a.y + b.y) / 2);
       const d = "M " + sx + " " + sy + " Q " + ctrlX + " " + ctrlY + " " + ex + " " + ey;
-      svg.append(
-        make("path", {
-          d,
-          fill: "none",
-          class: cls,
-          "marker-end": "url(#archArrow)",
-          "data-source": edge.source,
-          "data-target": edge.target,
-          "data-start-x": sx,
-          "data-start-y": sy,
-          "data-end-x": ex,
-          "data-end-y": ey,
-        })
-      );
+      const pathAttrs = {
+        d,
+        fill: "none",
+        class: cls,
+        "marker-end": "url(#archArrow)",
+        "data-source": edge.source,
+        "data-target": edge.target,
+        "data-start-x": sx,
+        "data-start-y": sy,
+        "data-end-x": ex,
+        "data-end-y": ey,
+      };
+      if (relation) pathAttrs["data-relation"] = relation;
+      svg.append(make("path", pathAttrs));
       continue;
     }
     const startPt = boxExit(a, dx, dy, 2);
@@ -158,20 +209,20 @@ function architectureSvg(nodes, edges, cyclicSet) {
     const y1 = Math.round(startPt.y);
     const x2 = Math.round(endPt.x);
     const y2 = Math.round(endPt.y);
-    svg.append(
-      make("line", {
-        x1,
-        y1,
-        x2,
-        y2,
-        class: cls,
-        "marker-end": "url(#archArrow)",
-        "data-source": edge.source,
-        "data-target": edge.target,
-        "data-end-x": x2,
-        "data-end-y": y2,
-      })
-    );
+    const lineAttrs = {
+      x1,
+      y1,
+      x2,
+      y2,
+      class: cls,
+      "marker-end": "url(#archArrow)",
+      "data-source": edge.source,
+      "data-target": edge.target,
+      "data-end-x": x2,
+      "data-end-y": y2,
+    };
+    if (relation) lineAttrs["data-relation"] = relation;
+    svg.append(make("line", lineAttrs));
   }
 
   return svg;
@@ -255,6 +306,7 @@ function architecturePanel(host, initialItems) {
   let loadState = "loading";
   let loadError = "";
   let latest = null;
+  let activeNode = null;
   const copyPrompt = copyAnalysis(
     "Copy agent prompt",
     () => {
@@ -381,14 +433,47 @@ function architecturePanel(host, initialItems) {
     }
 
     const graphData = selectGraphData(summary.level, packages, contextPackages, pkgEdges, modules, modEdges);
-    const svg = architectureSvg(graphData.nodes, graphData.edges, cyclicEdgeSet);
+    const nodeKey = n => (n.kind === "package" || n.kind === "package_context" ? n.package : n.path);
+    const nodeMap = new Map(graphData.nodes.map(n => [nodeKey(n), n]));
+    if (activeNode && !nodeMap.has(activeNode)) activeNode = null;
+    const toggleNode = key => {
+      activeNode = activeNode === key ? null : key;
+      renderView();
+    };
+    const svg = architectureSvg(graphData.nodes, graphData.edges, cyclicEdgeSet, activeNode, toggleNode);
     if (svg) {
       const figure = element("section", "", "archGraph");
+      figure.append(svg);
+      if (activeNode && nodeMap.has(activeNode)) {
+        const selected = nodeMap.get(activeNode);
+        const outgoing = graphData.edges.filter(e => e.source === activeNode).map(e => e.target);
+        const incoming = graphData.edges.filter(e => e.target === activeNode).map(e => e.source);
+        const bar = element("div", "", "archSelectionBar");
+        bar.setAttribute("role", "region");
+        bar.setAttribute("aria-live", "polite");
+        const details = [
+          "Layer: " + (selected.layer || "unclassified"),
+          "Outgoing: " + outgoing.length + (outgoing.length ? " (" + outgoing.slice(0, 4).join(", ") + ")" : ""),
+          "Incoming: " + incoming.length + (incoming.length ? " (" + incoming.slice(0, 4).join(", ") + ")" : ""),
+          selected.in_cycle ? "In dependency cycle" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const clearBtn = element("button", "Clear selection", "ghost archClearSelection");
+        clearBtn.type = "button";
+        clearBtn.onclick = () => {
+          activeNode = null;
+          renderView();
+        };
+        const info = element("div", "", "archSelectionText");
+        info.append(element("strong", activeNode), element("span", " — " + details, "meta"));
+        bar.append(info, clearBtn);
+        figure.append(bar);
+      }
       figure.append(
-        svg,
         element(
           "p",
-          "Desktop visual summary (up to five nodes per layer and 40 arrows). Complete relationships appear in the accessible lists below.",
+          "Desktop visual summary (up to five nodes per layer and 40 arrows). Click or press Enter on a node to highlight direct dependencies. Complete relationships appear in the accessible lists below.",
           "meta"
         )
       );
@@ -677,6 +762,7 @@ function architecturePanel(host, initialItems) {
     loadState = "loading";
     loadError = "";
     latest = null;
+    activeNode = null;
     renderView();
     try {
       const result = await api("git/analysis", { mode: "architecture", package: requestedPkg });
@@ -700,6 +786,9 @@ function architecturePanel(host, initialItems) {
   }
 
   pkgSelect.onchange = loadArchitecture;
-  query.oninput = renderView;
+  query.oninput = () => {
+    activeNode = null;
+    renderView();
+  };
   loadArchitecture();
 }

@@ -678,3 +678,55 @@ def test_architecture_cycle_status_and_isolation_coverage_states(browser_page, t
     reload_state(5)
     assert read_cards()["Cycle status"] == "Unknown / Incomplete"
     assert "unsupported or rejected Python imports" in page.locator(".archCycles").inner_text()
+
+
+def test_architecture_interactive_node_selection_and_reset(browser_page, tmp_path):
+    page = browser_page
+    _open_architecture_with(
+        page,
+        tmp_path,
+        modules=[
+            ("api.py", "entry"),
+            ("service.py", "intermediate"),
+            ("db.py", "foundation"),
+            ("solo.py", "unclassified"),
+        ],
+        edges=[
+            ("api.py", "service.py"),
+            ("service.py", "db.py"),
+        ],
+    )
+
+    # 1. Clicking 'service.py' highlights outgoing -> db.py, incoming <- api.py, dims solo.py, shows selection bar.
+    service_group = page.locator('.archGraph svg g.archNodeGroup[data-node="service.py"]')
+    service_group.click()
+    page.wait_for_selector('.archGraph svg rect.archNodeActive[data-node="service.py"][data-active="true"]')
+    assert service_group.get_attribute("aria-pressed") == "true"
+    assert page.locator('.archGraph svg .archEdgeOutgoing[data-source="service.py"][data-target="db.py"]').count() == 1
+    assert page.locator('.archGraph svg .archEdgeIncoming[data-source="api.py"][data-target="service.py"]').count() == 1
+    assert page.locator('.archGraph svg g.archNodeGroup.archDimmed[data-node="solo.py"]').count() == 1
+    bar_text = page.locator(".archSelectionBar").inner_text()
+    assert "service.py" in bar_text and "Outgoing: 1" in bar_text and "Incoming: 1" in bar_text
+
+    # 2. Clear selection button restores default un-dimmed graph.
+    page.click("button.archClearSelection")
+    assert page.locator(".archSelectionBar").count() == 0
+    assert page.locator(".archGraph svg .archDimmed").count() == 0
+
+    # 3. Keyboard Enter activates node selection and Space toggles it off.
+    api_group = page.locator('.archGraph svg g.archNodeGroup[data-node="api.py"]')
+    api_group.focus()
+    api_group.press("Enter")
+    page.wait_for_selector('.archSelectionBar:has-text("api.py")')
+    assert page.locator('.archGraph svg .archEdgeOutgoing[data-source="api.py"][data-target="service.py"]').count() == 1
+    api_group = page.locator('.archGraph svg g.archNodeGroup[data-node="api.py"]')
+    api_group.focus()
+    api_group.press(" ")
+    assert page.locator(".archSelectionBar").count() == 0
+
+    # 4. Typing in the filter input resets any active selection cleanly.
+    page.locator('.archGraph svg g.archNodeGroup[data-node="service.py"]').click()
+    page.wait_for_selector(".archSelectionBar")
+    page.locator(".analysisControls input").fill("db.py")
+    assert page.locator(".archSelectionBar").count() == 0
+    assert page.locator(".archGraph svg .archDimmed").count() == 0

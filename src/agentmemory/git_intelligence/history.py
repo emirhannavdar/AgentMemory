@@ -109,7 +109,7 @@ def read_batch(reader, commits, prefix, exclude):
         )
 
 
-def timeline(records, manifests, tree, emit, gaps, shallow):
+def timeline(records, manifests, tree, emit, gaps, shallow, manifest_details=None):
     frequency = Counter()
     counts = Counter()
     churn = Counter()
@@ -191,23 +191,120 @@ def timeline(records, manifests, tree, emit, gaps, shallow):
             def deps(key, path=path):
                 return set() if not key.strip("0") else manifests.get((path, key))
 
+            def details_for(key, path=path):
+                if manifest_details is None:
+                    return None
+                return {} if not key.strip("0") else manifest_details.get((path, key))
+
             before, after = deps(f["old"]), deps(f["new"])
             if before is None or after is None:
                 gaps.add("Incomplete dependency history")
                 continue
+            before_det = details_for(f["old"])
+            after_det = details_for(f["new"])
             current = manifests.get((path, tree.get(path)))
-            for dep in sorted(before ^ after):
-                emit(
-                    "dependency",
-                    path,
-                    ("Added " if dep in after else "Removed ") + dep,
-                    oid,
-                    date=entry["date"],
-                    old=f["old"],
-                    new=f["new"],
-                    dependency=dep,
-                    in_head_manifest=None if current is None else dep in current,
-                )
+            current_det = details_for(tree.get(path) or "") if tree.get(path) else None
+            ecosystem = "python" if PurePosixPath(path).name == "pyproject.toml" else "javascript"
+
+            if before_det is not None and after_det is not None:
+                from .dependency_history import classify_constraint_change
+
+                all_names = sorted(set(before_det) | set(after_det) | before | after)
+                for dep in all_names:
+                    old_info = before_det.get(dep)
+                    new_info = after_det.get(dep)
+                    in_head = (
+                        None
+                        if current is None and current_det is None
+                        else (dep in (current_det or {}) or dep in (current or set()))
+                    )
+                    if (old_info is None) != (new_info is None):
+                        added = new_info is not None
+                        extra = {
+                            "action": "added" if added else "removed",
+                            "ecosystem": ecosystem,
+                            "constraint_scope": "manifest_declared",
+                        }
+                        if old_info is not None:
+                            extra["old_constraint"] = old_info["constraint"]
+                            extra["old_group"] = old_info["group"]
+                        if new_info is not None:
+                            extra["new_constraint"] = new_info["constraint"]
+                            extra["new_group"] = new_info["group"]
+                        emit(
+                            "dependency",
+                            path,
+                            ("Added " if added else "Removed ") + dep,
+                            oid,
+                            date=entry["date"],
+                            old=f["old"],
+                            new=f["new"],
+                            dependency=dep,
+                            in_head_manifest=in_head,
+                            **extra,
+                        )
+                        continue
+                    if old_info is None or new_info is None:
+                        continue
+                    if old_info["group"] != new_info["group"]:
+                        emit(
+                            "dependency",
+                            path,
+                            f"Moved {dep} ({old_info['group']} -> {new_info['group']})",
+                            oid,
+                            date=entry["date"],
+                            old=f["old"],
+                            new=f["new"],
+                            dependency=dep,
+                            action="group_changed",
+                            ecosystem=ecosystem,
+                            constraint_scope="manifest_declared",
+                            old_group=old_info["group"],
+                            new_group=new_info["group"],
+                            old_constraint=old_info["constraint"],
+                            new_constraint=new_info["constraint"],
+                            in_head_manifest=in_head,
+                        )
+                    if old_info["constraint"] != new_info["constraint"]:
+                        change_kind = classify_constraint_change(
+                            old_info["constraint"], new_info["constraint"], ecosystem
+                        )
+                        if change_kind != "unchanged":
+                            label = change_kind.replace("_", " ").capitalize()
+                            emit(
+                                "dependency",
+                                path,
+                                f"{label} {dep}",
+                                oid,
+                                date=entry["date"],
+                                old=f["old"],
+                                new=f["new"],
+                                dependency=dep,
+                                action=change_kind,
+                                ecosystem=ecosystem,
+                                constraint_scope="manifest_declared",
+                                old_group=old_info["group"],
+                                new_group=new_info["group"],
+                                old_constraint=old_info["constraint"],
+                                new_constraint=new_info["constraint"],
+                                in_head_manifest=in_head,
+                            )
+            else:
+                for dep in sorted(before ^ after):
+                    emit(
+                        "dependency",
+                        path,
+                        ("Added " if dep in after else "Removed ") + dep,
+                        oid,
+                        date=entry["date"],
+                        old=f["old"],
+                        new=f["new"],
+                        dependency=dep,
+                        action="added" if dep in after else "removed",
+                        ecosystem=ecosystem,
+                        constraint_scope="manifest_declared",
+                        in_head_manifest=None if current is None else dep in current,
+                    )
     for path, count in frequency.items():
         emit("activity", path, "File activity", commits=count, lines=churn[path], last=latest[path])
     for (a, b), n in pairs.items():

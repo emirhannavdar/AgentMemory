@@ -7,7 +7,7 @@ from threading import Thread
 
 import pytest
 
-from agentmemory._mcp.launch import server_args
+from agentmemory._mcp.launch import server_args, uvx_server_args
 from agentmemory.client_config import CONFIG_PATHS, register_client
 from agentmemory.dashboard.agents import agent_summary, probe
 from agentmemory.dashboard.data import Dashboard
@@ -175,3 +175,32 @@ def test_authenticated_probe_ignores_client_command(memory, tmp_path):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_uvx_registration_classification_and_tamper_rejection(memory, monkeypatch):
+    from agentmemory.dashboard import registrations
+
+    root = memory.directory
+    fake_uvx = str((root.parent / "uvx-bin").resolve())
+    monkeypatch.setattr(registrations, "uvx_executable", lambda: fake_uvx)
+    valid_args = uvx_server_args(root, memory.database)
+
+    # Both bare "uvx" and resolved uvx executable path match when isolated args match.
+    for client, cmd in (("codex", fake_uvx), ("claude", "uvx"), ("cursor", fake_uvx)):
+        register_client(client, root, cmd, valid_args)
+    assert states(memory) == dict.fromkeys(CONFIG_PATHS, "matched")
+
+    # Mismatched worktree, mismatched DB, missing --no-config, missing -I, or tampered --from.
+    config = root / ".mcp.json"
+    for expected, mutated in (
+        ("worktree", uvx_server_args(root.parent, memory.database)),
+        ("database", uvx_server_args(root)),
+        ("custom", valid_args[1:]),  # Missing --no-config
+        ("custom", [a for a in valid_args if a != "-I"]),  # Missing Python -I isolation
+        ("custom", ["--no-config", "--from", "evil-pkg==0.2.0", *valid_args[3:]]),
+    ):
+        config.write_text(
+            json.dumps({"mcpServers": {"agentmemory": {"command": fake_uvx, "args": mutated}}}),
+            encoding="utf-8",
+        )
+        assert states(memory)["claude"] == expected

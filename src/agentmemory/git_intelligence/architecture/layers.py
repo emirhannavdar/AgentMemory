@@ -19,21 +19,17 @@ def classify_node(node: dict, *, scope: str) -> tuple[str, str]:
     incoming = node["in_degree"]
     outgoing = node["out_degree"]
     if scope == "module" and node.get("package_import_truncated"):
+        lang = node.get("language") or "Source"
         if incoming == 0 and outgoing == 0:
             return (
                 "unclassified",
-                "Incomplete Python import parsing in this package may hide incoming or outgoing edges; isolation and layer cannot be verified.",
+                f"Incomplete {lang} import parsing in this package may hide incoming or outgoing edges; isolation and layer cannot be verified.",
             )
         return (
             "unclassified",
-            "Incomplete Python import parsing in this package may hide incoming edges, outgoing edges, or cycles; inferred layer withheld.",
+            f"Incomplete {lang} import parsing in this package may hide incoming edges, outgoing edges, or cycles; inferred layer withheld.",
         )
     if incoming == 0 and outgoing == 0:
-        if scope == "module" and node.get("language") in {"JavaScript", "TypeScript"}:
-            return (
-                "unclassified",
-                "JavaScript/TypeScript file-level imports are not parsed statically; layer cannot be inferred.",
-            )
         return (
             "unclassified",
             "No resolved internal dependency edges; directory names are not used to infer layers.",

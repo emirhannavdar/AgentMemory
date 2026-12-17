@@ -220,6 +220,11 @@ def scan(memory, *, cancel=None, **kwargs):
             for k, v in facts.items()
             if "dependencies" in v and not v.get("filtered_dependencies")
         }
+        manifest_details = {
+            k: v["dependency_details"]
+            for k, v in facts.items()
+            if "dependency_details" in v and not v.get("filtered_dependencies")
+        }
         rows = {}
 
         def emit(kind, path, title, commit=None, basis="observed", **data):
@@ -245,7 +250,7 @@ def scan(memory, *, cancel=None, **kwargs):
 
         code_map(tree, facts, emit, manifests)
         emit_graph(tree, facts, emit)
-        excluded = timeline(records, manifests, tree, emit, reader.gaps, shallow)
+        excluded = timeline(records, manifests, tree, emit, reader.gaps, shallow, manifest_details=manifest_details)
         if shallow:
             reader.gaps.add("Shallow history")
         roots = {r["package"] for r in rows.values() if r["kind"] == "package"}

@@ -26,6 +26,13 @@ agentmemory setup --client codex
 agentmemory doctor --mcp
 ```
 
+To preview the resolved command, arguments, and target configuration path without touching disk or `.git/info/exclude`, pass `--dry-run`. To register via `uvx` with isolated Python startup (`--no-config` and `python -I`, pinning `agentmemory-local==0.2.0`), pass `--uvx`:
+
+```sh
+agentmemory setup --client codex --uvx --dry-run
+agentmemory setup --client codex --uvx
+```
+
 Expect fourteen local tools. Restart the client. To inspect history, run `agentmemory git scan` in that worktree before asking for Git findings. The [Redis walkthrough](redis-walkthrough.md) is isolated from your project.
 
 ### Installing from the repository

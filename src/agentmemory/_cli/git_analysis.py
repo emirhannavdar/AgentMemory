@@ -2,8 +2,10 @@ from typing import Annotated
 
 import typer
 
+from ..git_intelligence.architecture.diff import compare_architecture
 from ..git_intelligence.architecture.service import analyze as analyze_architecture
 from ..git_intelligence.decision_links.service import change
+from ..git_intelligence.dependency_history import analyze_dependency_history
 from ..git_intelligence.preflight.diff_service import analyze_diff
 from ..git_intelligence.preflight.service import analyze
 from ..git_intelligence.reader import ScanError
@@ -21,11 +23,26 @@ Budget = Annotated[int | None, typer.Option("--budget", min=1024, max=32768)]
 def architecture(
     db: DatabaseOption = None,
     package: str = "",
+    compare: bool = typer.Option(False, "--compare", help="Compare the current saved scan against the previous scan."),
     budget: Budget = None,
     as_json: Json = False,
 ):
     """Inspect package, module and inferred layer relationships from the saved scan."""
+    if compare:
+        run(db, as_json, lambda m: compare_architecture(m, package=package, budget=budget))
+        return
     run(db, as_json, lambda m: analyze_architecture(m, package=package, budget=budget))
+
+
+@git.command("dependency-history")
+def dependency_history(
+    dependency: str = typer.Argument(..., help="Dependency name to trace across scanned manifest history."),
+    db: DatabaseOption = None,
+    byte_budget: ByteBudget = None,
+    as_json: Json = False,
+):
+    """Show chronological manifest events for one dependency from the saved scan."""
+    run(db, as_json, lambda m: analyze_dependency_history(m, dependency, budget=byte_budget))
 
 
 @git.command()

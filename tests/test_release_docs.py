@@ -132,7 +132,7 @@ def test_mcp_registry_launch_enforces_worktree_and_startup_isolation(tmp_path):
             return tools
 
     discovered = asyncio.run(probe_isolated_launch())
-    assert len(discovered) == 14
+    assert len(discovered) == 16
     assert not decoy_marker.exists()
     assert not db_path.exists()  # Read-only initialize + tools/list creates no database.
 
@@ -143,10 +143,13 @@ def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path):
 
     server = build_server(ROOT, tmp_path / "unused.sqlite3", diagnostic=True)
     live_tools = {tool.name for tool in server._tool_manager.list_tools()}
-    v020_additions = {"git_architecture", "git_diff_preflight"}
+    v020_tools = {"git_architecture", "git_diff_preflight"}
+    source_only = {"git_architecture_diff", "git_dependency_history"}
     assert live_tools == set(TOOLS)
-    assert v020_additions <= live_tools
-    assert len(live_tools) == 14
+    assert v020_tools <= live_tools
+    assert source_only <= live_tools
+    assert len(live_tools) == 16
+    assert len(live_tools) - len(source_only) == 14  # Published PyPI 0.2.0 tool count.
 
     stale_pattern = re.compile(r"\b(?:13|thirteen)\b[^.\n]{0,40}\btools?\b", re.IGNORECASE)
     for rel in (
@@ -160,8 +163,12 @@ def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path):
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert not stale_pattern.search(text), f"Stale 13-tool claim found in {rel}"
 
-    # Public docs and 0.2.0 PyPI README all cover the full 14-tool surface.
+    # Public docs and 0.2.0 PyPI README keep 0.2.0 (14 tools) accurate without advertising unreleased tools on PyPI.
     for rel in ("README.md", "docs/MCP.md", "docs/PROJECT_STATUS.md", "docs/PYPI.md"):
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert "git_architecture" in text and "git_diff_preflight" in text, rel
         assert re.search(r"\b(?:14|fourteen)\b", text, re.IGNORECASE), rel
+
+    pypi_readme = (ROOT / "docs/PYPI.md").read_text(encoding="utf-8")
+    for unreleased_tool in source_only:
+        assert unreleased_tool not in pypi_readme, unreleased_tool

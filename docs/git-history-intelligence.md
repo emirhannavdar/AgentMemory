@@ -34,6 +34,7 @@ Run `agentmemory git scan --limit 200`, make a commit in the target project and 
 ```sh
 agentmemory git compare --json
 agentmemory git compare --kind dependency
+agentmemory git dependency-history redis --json   # source checkout: chronological manifest timeline
 agentmemory git explain --file src/cache.py --json
 ```
 

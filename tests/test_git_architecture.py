@@ -1216,3 +1216,175 @@ def test_cached_snapshot_coverage_semantics_across_cold_warm_delta_and_legacy(pr
     assert legacy_warm["cached"] is True
     assert legacy_warm["metrics"]["inspected"] == 0
     assert legacy_warm["coverage"] == delta["coverage"]
+
+
+def test_js_ts_static_relative_imports_cycles_layers_and_boundaries(project, monkeypatch):
+    from agentmemory.git_intelligence import snapshots
+
+    root = project.directory
+    put(root, "package.json", '{"name":"root","workspaces":["apps/*"]}')
+    put(root, "apps/web/package.json", '{"name":"web","main":"src/app.tsx","dependencies":{"react":"^19.0.0"}}')
+    # Entry -> intermediate -> foundation, plus re-export, static require, index.ts, .js->.ts mapping,
+    # external bare imports (must NOT match local react.ts!), comments/templates/dynamic calls (ignored),
+    # and a missing relative import.
+    put(
+        root,
+        "apps/web/src/app.tsx",
+        "\n".join(
+            [
+                "// import ghost from './react'",
+                "/* const x = require('./missing_comment'); */",
+                "const tpl = `import fake from './react'`;",
+                "import React from 'react';",
+                "import { ui } from '@org/ui';",
+                "import { renderPage } from './pages';",
+                "import type { Config } from './config.js';",
+                "import './missing';",
+                "const dyn = import(dynamicName);",
+                "const dynReq = require(dynamicPath);",
+                "const custom = helper.require('./react');",
+                "export { renderPage } from './pages';",
+            ]
+        )
+        + "\n",
+    )
+    put(root, "apps/web/src/pages/index.ts", "export { Button } from '../components/button';\n")
+    put(root, "apps/web/src/components/button.jsx", "const fmt = require('../utils/format');\nexport const Button = () => fmt();\n")
+    put(root, "apps/web/src/utils/format.js", "export const format = (x) => String(x);\n")
+    put(root, "apps/web/src/config.ts", "export type Config = { env: string };\n")
+    # Local file named react.ts must NOT be matched by bare external `import React from 'react'`.
+    put(root, "apps/web/src/react.ts", "export const localOnly = true;\n")
+    commit(root, "Add JS/TS layered modules and relative imports")
+    scan(project)
+
+    report = analyze(project)
+    edges = {(e["source"], e["target"]): e for e in by_kind(report, "module_edge")}
+    assert ("apps/web/src/app.tsx", "apps/web/src/pages/index.ts") in edges
+    assert ("apps/web/src/app.tsx", "apps/web/src/config.ts") in edges
+    assert ("apps/web/src/pages/index.ts", "apps/web/src/components/button.jsx") in edges
+    assert ("apps/web/src/components/button.jsx", "apps/web/src/utils/format.js") in edges
+    # Bare external `react` and commented/template/obj.require calls must never create edges to react.ts.
+    assert ("apps/web/src/app.tsx", "apps/web/src/react.ts") not in edges
+    assert all(e["basis"] == "inferred" for e in edges.values())
+
+    unresolved = [u for u in by_kind(report, "unresolved") if u["scope"] == "module"]
+    assert [(u["path"], u["target"]) for u in unresolved] == [("apps/web/src/app.tsx", "./missing")]
+
+    mods = {m["path"]: m for m in by_kind(report, "module")}
+    assert mods["apps/web/src/app.tsx"]["layer"] == "entry"
+    assert mods["apps/web/src/pages/index.ts"]["layer"] == "intermediate"
+    assert mods["apps/web/src/components/button.jsx"]["layer"] == "intermediate"
+    assert mods["apps/web/src/utils/format.js"]["layer"] == "foundation"
+    assert mods["apps/web/src/config.ts"]["layer"] == "foundation"
+    assert mods["apps/web/src/react.ts"]["layer"] == "unclassified"
+    assert mods["apps/web/src/react.ts"]["isolated"] is True
+
+    # Module-level JS/TS cycle (a.ts -> b.ts -> a.ts).
+    put(root, "apps/web/src/a.ts", "import { b } from './b';\nexport const a = () => b;\n")
+    put(root, "apps/web/src/b.ts", "export { a } from './a';\nexport const b = 1;\n")
+    commit(root, "Add JS/TS module cycle")
+    scan(project)
+
+    cyclic = analyze(project)
+    assert cyclic["summary"]["has_cycles"] is True
+    mod_cycles = [c for c in by_kind(cyclic, "cycle") if c["scope"] == "module"]
+    assert any(set(c["nodes"]) == {"apps/web/src/a.ts", "apps/web/src/b.ts"} for c in mod_cycles)
+    cyclic_mods = {m["path"]: m for m in by_kind(cyclic, "module")}
+    assert cyclic_mods["apps/web/src/a.ts"]["layer"] == "unclassified"
+    assert cyclic_mods["apps/web/src/b.ts"]["layer"] == "unclassified"
+
+    # Legacy FORMAT = 7 snapshot is flagged stale under FORMAT = 8 without mutating the DB.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(snapshots, "FORMAT", 7)
+        scan(project)
+    before = project.database.read_bytes()
+    assert analyze(project)["state"] == "stale"
+    assert project.database.read_bytes() == before
+
+    # Oversized JS/TS file degrades safely with limitation and does not crash scan or architecture.
+    put(root, "apps/web/src/huge.ts", "export const x = 1;\n" * 16000)
+    commit(root, "Add oversized TS file")
+    scan(project)
+    oversized = analyze(project)
+    assert oversized["state"] == "partial"
+    assert oversized["summary"]["cycles_incomplete"] is True or any(
+        m["path"] == "apps/web/src/huge.ts" and m["isolation_status"] == "unknown"
+        for m in by_kind(oversized, "module")
+    )
+
+
+def test_architecture_compare_diff_and_budget_prioritization(project, monkeypatch):
+    import asyncio
+    from agentmemory.git_intelligence.architecture.diff import compare_architecture
+    from agentmemory.mcp_server import build_server
+
+    root = project.directory
+    put(root, "pkg/__init__.py", "")
+    put(root, "pkg/a.py", "import pkg.b\n")
+    put(root, "pkg/b.py", "value = 1\n")
+    commit(root, "Initial acyclic architecture")
+    scan(project)
+
+    # Single scan has no previous baseline yet.
+    no_base = compare_architecture(project)
+    assert no_base["state"] == "no_baseline"
+    assert no_base["items"] == []
+
+    # Second commit introduces a cycle (b -> a), a new module c, and an unresolved import.
+    put(root, "pkg/b.py", "import pkg.a\nimport pkg.missing_dep\n")
+    put(root, "pkg/c.py", "import pkg.a\n")
+    commit(root, "Introduce cycle and unresolved import")
+    scan(project)
+
+    before_db = project.database.read_bytes()
+    diff1 = compare_architecture(project)
+    assert project.database.read_bytes() == before_db  # Strictly read-only
+    assert diff1["state"] == "available"
+    assert diff1["summary"]["previous_has_cycles"] is False
+    assert diff1["summary"]["current_has_cycles"] is True
+    assert diff1["summary"]["cycles_introduced"] == 1
+    assert diff1["summary"]["cycles_resolved"] == 0
+    assert diff1["summary"]["unresolved_added"] == 1
+    assert diff1["summary"]["modules_added"] == 1
+    assert diff1["items"][0]["kind"] == "cycle_introduced"
+    assert set(diff1["items"][0]["nodes"]) == {"pkg/a.py", "pkg/b.py"}
+    kinds = {item["kind"] for item in diff1["items"]}
+    assert {"cycle_introduced", "unresolved_added", "module_edge_added", "layer_changed", "module_added"} <= kinds
+
+    # CLI git architecture --compare --json matches service output.
+    monkeypatch.chdir(root)
+    cli_res = CliRunner().invoke(app, ["git", "architecture", "--compare", "--db", str(project.database), "--json"])
+    assert cli_res.exit_code == 0, cli_res.output
+    assert json.loads(cli_res.stdout)["summary"]["cycles_introduced"] == 1
+
+    # Tight 1,024-byte MCP response strictly obeys UTF-8 byte budget and prioritizes cycle_introduced.
+    server = build_server(root, project.database, diagnostic=True)
+
+    async def call_diff():
+        return await server.call_tool("git_architecture_diff", {"byte_budget": 1024})
+
+    mcp_res = asyncio.run(call_diff())
+    assert not mcp_res.is_error
+    wire_text = "".join(b.text for b in mcp_res.content if b.type == "text")
+    assert len(wire_text.encode("utf-8")) <= 1024
+    parsed = json.loads(wire_text)
+    assert parsed["summary"]["current_has_cycles"] is True
+    if parsed["items"]:
+        assert parsed["items"][0]["kind"] == "cycle_introduced"
+    else:
+        assert parsed.get("cycles_incomplete") is True
+
+    # Third commit resolves the cycle.
+    put(root, "pkg/b.py", "value = 2\n")
+    commit(root, "Resolve cycle and unresolved import")
+    scan(project)
+
+    diff2 = compare_architecture(project)
+    assert diff2["summary"]["previous_has_cycles"] is True
+    assert diff2["summary"]["current_has_cycles"] is False
+    assert diff2["summary"]["cycles_resolved"] == 1
+    assert any(item["kind"] == "cycle_resolved" for item in diff2["items"])
+
+    # Scanning with different scope resets baseline instead of guessing.
+    scan(project, limit=50)
+    assert compare_architecture(project)["state"] == "no_baseline"
