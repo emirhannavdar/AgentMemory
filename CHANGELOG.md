@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.2.0
+
+- Expose the `agentmemory-local` console entry point alongside `agentmemory` and `agentmemory-mcp`, align `server.json` with the official `2025-12-11` MCP Registry schema (`--no-config`, mandatory `--worktree`, optional `--db`), include the PyPI ownership marker in `docs/PYPI.md`, and add a manual GitHub OIDC MCP Registry publishing workflow.
+- Enforce strict UTF-8 byte-budget limits across `git_diff_preflight` (including independent `manifest_issues` budgeting, `omitted_manifest_issues` tracking, and deterministic minimal-envelope protection) and enforce a single validated snapshot identity (`HEAD`, checkout, worktree slot, scan signature) across live diff, saved findings, and lineage reads.
+- Replace ad-hoc dependency regexes with `packaging.requirements` for Python (`Requirement(raw.strip())` + PEP 503 canonicalization) and bounded segment-level validation for Python and scoped npm packages, reporting `filtered_dependencies` explicitly instead of silently dropping dependencies (`FORMAT = 7`).
 - Preserve all original coverage `gaps` in `git_overview`/`git_findings`/`git_explain` MCP summaries whenever the full response fits inside the requested UTF-8 byte budget, compacting `gaps` only when required and exposing `gaps_truncated` / `omitted_gaps` separately from finding `omitted` counts.
 - Validate long dotted Python imports safely per component (`<= 64` chars/segment, `<= 320` chars total, `<= 32` segments) while tracking `rejected_imports` / `rejected_relative_imports` without storing rejected names (`FORMAT = 6`), and expose persistent snapshot `coverage` alongside per-run `metrics` across cold, warm, delta, and legacy scans.
 - Harden Git Diff Preflight with ecosystem- and manifest-scoped dependency identity (PEP 503 for Python, scoped npm semantics for JS), explicit privacy-safe manifest analysis failure reporting (`diff_coverage`), accurate `detected`/`eligible`/`inspected`/`excluded`/`truncated` diff counts, reverted-blob confidence separation (`verified_revert`, `declared_revert`, `inferred_inverse`, `cross_path`, empty-blob filtering), and safe working-tree SHA-1/SHA-256 / CRLF / Git-filter checks.

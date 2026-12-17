@@ -1,13 +1,14 @@
 # Roadmap
 
-## After 0.1.0
+## Current stable track (`0.2.0`)
 
-- **Published stable release (`0.1.0` on PyPI):** Local SQLite/FTS5 memory, session checkpoints and handoffs, Memory Health, TOML plugins, Git Intelligence (`git scan`, `git preflight`, `git onboarding`, `git findings`), and twelve stdio MCP tools. See [PROJECT_STATUS.md](PROJECT_STATUS.md#stable-release-010).
-- **Implemented in source (`main`, post-0.1.0):**
+- **Previous stable (`0.1.0`):** Local SQLite/FTS5 memory, session checkpoints and handoffs, Memory Health, TOML plugins, Git Intelligence (`git scan`, `git preflight`, `git onboarding`, `git findings`), and 12 stdio MCP tools. See [PROJECT_STATUS.md](PROJECT_STATUS.md#stable-release-010).
+- **Included in `0.2.0`:**
   - Historical change risk analysis (`git risk`, `git_preflight(include_risk=true)`, dashboard Pre-change Review) with explicit `unknown` ratings when coverage is incomplete and file-level coverage separation ([#68](https://github.com/emirhannavdar/AgentMemory/issues/68)).
   - Directed Git Architecture mapping (`git architecture`, `git_architecture` MCP tool, dashboard Architecture view) covering package/module edges, cycles, entry points, unresolved imports, and conservative layers.
-  - Read-only local Git Diff Preflight and deterministic V1 reintroduction checks (`git preflight --staged/--working-tree/--base`, `git_diff_preflight` MCP tool; current source checkout exposes fourteen MCP tools vs. twelve in published `0.1.0`).
+  - Read-only local Git Diff Preflight and deterministic V1 reintroduction checks (`git preflight --staged/--working-tree/--base`, `git_diff_preflight` MCP tool; 14 MCP tools total in `0.2.0`), with strict UTF-8 byte-budget enforcement, single-snapshot consistency, and `packaging.requirements` dependency parsing (`FORMAT = 7`).
   - CLI byte-budget flags (`git preflight --byte-budget`, `git onboarding --byte-budget`, `git risk --byte-budget`, `git architecture --budget`) matching MCP payload budgeting.
+  - Official MCP Registry readiness (`agentmemory-local` script, `server.json` `2025-12-11` schema, PyPI ownership marker, and GitHub OIDC publishing workflow).
 - **Planned / in-progress directions (no promised release date):**
   - Collect reproducible reports on setup, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
   - Extend Git Intelligence to dependency timelines ([#88](https://github.com/emirhannavdar/AgentMemory/issues/88)), saved architecture scan comparisons ([#89](https://github.com/emirhannavdar/AgentMemory/issues/89)), JS/TS static relative imports ([#67](https://github.com/emirhannavdar/AgentMemory/issues/67)), wider branch scope ([#78](https://github.com/emirhannavdar/AgentMemory/issues/78)), and portable export/import ([#91](https://github.com/emirhannavdar/AgentMemory/issues/91)).

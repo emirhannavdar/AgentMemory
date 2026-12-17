@@ -97,7 +97,7 @@ After the matching PyPI release is live, publish the root [`server.json`](../ser
    ```
 3. **Publish the matching PyPI release** (for example `0.2.0`) containing both that `docs/PYPI.md` and the `agentmemory-local` console script via steps 3–6 above.
 4. **Verify live PyPI package metadata** exposes `<!-- mcp-name: io.github.emirhannavdar/agentmemory -->` in the published description on `https://pypi.org/pypi/agentmemory-local/json` (independently from the local `docs/PYPI.md` file).
-5. **Publish `server.json` to `registry.modelcontextprotocol.io`** using the official `mcp-publisher` CLI (authenticated with GitHub for the `io.github.emirhannavdar/*` namespace) and verify Registry-generated installation in a disposable Git worktree.
+5. **Publish `server.json` to `registry.modelcontextprotocol.io`** either by dispatching `.github/workflows/publish-mcp-registry.yml` on `main` (uses GitHub OIDC via `mcp-publisher login github-oidc` after verifying the live PyPI marker and binary SHA-256) or locally with the official `mcp-publisher` CLI, then verify Registry-generated installation in a disposable Git worktree.
 
 ## Failure recovery
 

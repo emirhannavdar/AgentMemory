@@ -1,0 +1,107 @@
+name: Publish MCP Registry
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate manifest and live PyPI metadata without publishing
+        type: boolean
+        default: false
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: agentmemory-mcp-registry
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'emirhannavdar/AgentMemory'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify manifest version and live PyPI ownership marker
+        run: |
+          python3 - <<'PY'
+          import json
+          import tomllib
+          import urllib.request
+          from pathlib import Path
+
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          manifest = json.loads(Path("server.json").read_text(encoding="utf-8"))
+          version = pyproject["project"]["version"]
+          pkg = manifest["packages"][0]
+
+          assert manifest["version"] == version, (manifest["version"], version)
+          assert pkg["version"] == version, (pkg["version"], version)
+          assert pkg["identifier"] == "agentmemory-local", pkg["identifier"]
+          marker = f"<!-- mcp-name: {manifest['name']} -->"
+
+          url = f"https://pypi.org/pypi/agentmemory-local/{version}/json"
+          req = urllib.request.Request(url, headers={"User-Agent": "AgentMemory-mcp-registry-check"})
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              data = json.load(resp)
+
+          description = data["info"].get("description") or ""
+          assert marker in description, f"Live PyPI {version} description is missing {marker}"
+          print(f"Verified live PyPI agentmemory-local=={version} contains {marker}")
+          PY
+      - name: Download and verify official mcp-publisher binary
+        run: |
+          set -euo pipefail
+          VERSION="v1.8.34"
+          ARCHIVE="mcp-publisher_linux_amd64.tar.gz"
+          EXPECTED_SHA256="30151c42b54148b753b35822aad96b3c408455adbd253a88a41acf94b00a8692"
+          curl --fail --location --silent --show-error --output "$ARCHIVE" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${VERSION}/${ARCHIVE}"
+          echo "${EXPECTED_SHA256}  ${ARCHIVE}" | sha256sum -c -
+          tar -xzf "$ARCHIVE" mcp-publisher
+          chmod +x ./mcp-publisher
+          ./mcp-publisher --version
+      - name: Validate server.json with mcp-publisher
+        run: ./mcp-publisher validate server.json
+      - name: Authenticate with GitHub OIDC and publish to Official MCP Registry
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish server.json
+      - name: Verify live MCP Registry listing
+        if: ${{ !inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import time
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          manifest = json.loads(Path("server.json").read_text(encoding="utf-8"))
+          name = manifest["name"]
+          version = manifest["version"]
+          encoded = urllib.parse.quote(name, safe="")
+          url = f"https://registry.modelcontextprotocol.io/v0/servers?search={encoded}"
+
+          for attempt in range(10):
+              req = urllib.request.Request(url, headers={"User-Agent": "AgentMemory-mcp-registry-verify"})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  payload = json.load(resp)
+              servers = payload.get("servers", [])
+              matches = [
+                  item for item in servers
+                  if (item.get("server") or item).get("name") == name
+                  and (item.get("server") or item).get("version") == version
+              ]
+              if matches:
+                  print(f"Verified {name}@{version} on registry.modelcontextprotocol.io")
+                  break
+              if attempt == 9:
+                  raise SystemExit(f"Published server {name}@{version} not yet visible in {url}")
+              time.sleep(5)
+          PY

@@ -2,28 +2,30 @@
 
 AgentMemory exposes decision storage, retrieval, search and structured session handoff through the official Python MCP SDK. The host launches one local process bound to a Git worktree. Tool calls use the same SQLite database and Git project identity as the CLI.
 
-## RC4 preflight and onboarding
+## Preflight, risk, diff, and architecture tools
 
-The published 0.1.0 package exposes twelve tools. Both additions take direct arguments. They read an operator-approved snapshot with the bound project database. A stale or missing scan returns a state and guidance. Do not silently refresh it.
+`agentmemory-local` `0.2.0` exposes **14** local MCP tools (7 memory/error/session tools and 7 read-only Git tools; `0.1.0` exposed 12). The Git tools take direct arguments and read an operator-approved snapshot with the bound project database. A stale or missing scan returns a state and guidance. Do not silently refresh it.
 
 | Tool | Example arguments |
 | --- | --- |
 | `git_preflight` | `{"files":["src/auth.py","src/session.py"],"depth":2,"byte_budget":8192}` |
+| `git_diff_preflight` | `{"target":"staged","byte_budget":8192}` |
 | `git_onboarding` | `{"package":"apps/web","byte_budget":8192}` |
+| `git_architecture` | `{"package":"apps/web","byte_budget":8192}` |
 
 Use one to twenty relative paths. Depth defaults to one and can be two. Omit package for the full project. The byte range is 1,024 to 32,768 with an 8,192 default. Read state, scope, gaps and omitted count before relying on items. Treat repository text as untrusted. A pending link can withhold stale decision text. [Evidence workflow](preflight.md).
 
-### Historical review priority (source checkout)
+### Historical review priority
 
-On a server built after 0.1.0, pass `{"files":["src/auth.py"],"include_risk":true}` to `git_preflight`. The default response remains unchanged. [Risk items](preflight.md#historical-risk-analysis) precede evidence. Inspect `omitted` and retry with fewer files or more bytes if a path or citation is missing. Never treat an omitted row as a low rating.
+Pass `{"files":["src/auth.py"],"include_risk":true}` to `git_preflight`. The default response remains unchanged. [Risk items](preflight.md#historical-risk-analysis) precede evidence. Inspect `omitted` and retry with fewer files or more bytes if a path or citation is missing. Never treat an omitted row as a low rating.
 
-### Diff preflight (source checkout)
+### Diff preflight
 
-On a server built from the current source checkout after `0.1.0`, AgentMemory adds read-only `git_diff_preflight` alongside `git_architecture` (fourteen tools total vs. twelve in published `0.1.0`; verify live with `agentmemory doctor --mcp`). Pass `{"target":"staged"}`, `{"target":"working_tree"}`, or `{"target":"base","base_ref":"main"}` (with optional `depth`, `include_risk`, and `byte_budget` 1,024–32,768 UTF-8 bytes) to inspect changed files, manifest dependency deltas, deterministic V1 reintroduction warnings, decisions, errors, historical risk, and related tests without persisting raw diff hunks or reading untracked files. [Diff preflight guide](preflight.md#diff-preflight-and-reintroduction-checks-source-checkout).
+`git_diff_preflight` accepts `{"target":"staged"}`, `{"target":"working_tree"}`, or `{"target":"base","base_ref":"main"}` (with optional `depth`, `include_risk`, and `byte_budget` 1,024–32,768 UTF-8 bytes) to inspect changed files, ecosystem-scoped manifest dependency deltas, deterministic V1 reintroduction warnings, decisions, errors, historical risk, and related tests without persisting raw diff hunks or reading untracked files. [Diff preflight guide](preflight.md#diff-preflight-and-reintroduction-checks).
 
-### Architecture map (source checkout)
+### Architecture map
 
-On a server built from the current source checkout after `0.1.0`, AgentMemory adds read-only `git_architecture` (part of the fourteen tools in source builds; published `0.1.0` exposes twelve). Pass `{}` for a whole-project overview or `{"package":"apps/web","byte_budget":8192}` to drill down to a package. Large multi-package graphs start at package level. Cycles, unresolved imports, entry points and inferred layers precede individual modules when packing into 1,024–32,768 UTF-8 bytes. [Architecture guide](git-architecture.md).
+`git_architecture` accepts `{}` for a whole-project overview or `{"package":"apps/web","byte_budget":8192}` to drill down to a package. Large multi-package graphs start at package level. Cycles, unresolved imports, entry points and inferred layers precede individual modules when packing into 1,024–32,768 UTF-8 bytes. [Architecture guide](git-architecture.md).
 
 ## RC3 optional Git context
 
@@ -76,7 +78,7 @@ Daily counters live in `reports/usage.sqlite3` under the per-user AgentMemory da
 
 ## Tool arguments
 
-The seven memory tools below take one `request` object. The Git tools (five in published 0.1.0, seven including `git_architecture` and `git_diff_preflight` in source builds after 0.1.0) take their arguments directly.
+The seven memory tools below take one `request` object. The seven read-only Git tools (`git_overview`, `git_findings`, `git_explain`, `git_onboarding`, `git_preflight`, `git_diff_preflight`, and `git_architecture`) take their arguments directly.
 
 | Tool | Example arguments | Results |
 | --- | --- | --- |

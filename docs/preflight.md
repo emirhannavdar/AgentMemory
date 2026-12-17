@@ -2,9 +2,9 @@
 
 RC4 adds two read-only MCP tools and local review controls. In a Git worktree, run `agentmemory git scan --dry-run` and review the intended scope. Then run `agentmemory git scan --limit 200`. For an existing RC3 scan use `agentmemory git refresh` to rebuild the cache under the same settings. A new scan format resets the previous comparison baseline. Run another scan after a commit to compare again.
 
-## Diff preflight and reintroduction checks (source checkout)
+## Diff preflight and reintroduction checks
 
-Available in the source checkout after 0.1.0. Inspect staged index changes, tracked working-tree changes, or committed changes against a local base revision without persisting raw diff hunks or executing repository code:
+Included in `0.2.0` and later. Inspect staged index changes, tracked working-tree changes, or committed changes against a local base revision without persisting raw diff hunks or executing repository code:
 
 ```sh
 agentmemory git preflight --staged --json
@@ -24,12 +24,12 @@ Every reintroduction item cites the historical commit SHA, any linked decision o
 
 ## Historical risk analysis
 
-Available in the source checkout after 0.1.0. Run these commands in the target repository, replacing the checkout and file paths. Use the same `--db` for both commands if you use a custom database.
+Included in `0.2.0` and later. Run these commands in the target repository, replacing the checkout and file paths. Use the same `--db` for both commands if you use a custom database.
 
 ```sh
-uv run --project /path/to/AgentMemory agentmemory git scan --limit 200
-uv run --project /path/to/AgentMemory agentmemory git risk --file auth.py --file api.py --depth 2 --json
-uv run --project /path/to/AgentMemory agentmemory git risk --file auth.py --file api.py --depth 2 --byte-budget 1024 --json
+agentmemory git scan --limit 200
+agentmemory git risk --file auth.py --file api.py --depth 2 --json
+agentmemory git risk --file auth.py --file api.py --depth 2 --byte-budget 1024 --json
 ```
 
 In **Git Intelligence → Pre-change Review**, select up to 20 files and choose **Review changes**. For MCP, request `git_preflight` with `{"files":["auth.py"],"include_risk":true}`. CLI `git risk` is unbudgeted by default; pass `--byte-budget` (1,024 to 32,768 UTF-8 bytes) to reproduce MCP record selection and omission counts for the same files and depth (the budget caps the serialized report payload, separate from terminal formatting). Reading a report never starts a scan. The results describe the saved history, not the consequences of a proposed diff.
@@ -61,7 +61,7 @@ A teammate moved the catalog module twice. The old manifest cited by a decision 
 
 ![Catalog migration with a related test, a stale decision and a previous failure](assets/rc4-preflight.png)
 
-For this example project the equivalent commands (available in published `0.1.0`) are
+For this example project the equivalent commands are
 
 ```sh
 agentmemory git preflight --file services/catalog.py --file pyproject.toml --json
@@ -71,14 +71,14 @@ agentmemory git cochange --file services/catalog.py
 agentmemory git onboarding
 ```
 
-Source-only examples (available in a source checkout after `0.1.0`):
+Budgeted CLI examples (`0.2.0` and later):
 
 ```sh
-uv run --project /path/to/AgentMemory agentmemory git preflight --file services/catalog.py --byte-budget 1024 --json
-uv run --project /path/to/AgentMemory agentmemory git onboarding --package packages/catalog --byte-budget 8192 --json
+agentmemory git preflight --file services/catalog.py --byte-budget 1024 --json
+agentmemory git onboarding --package packages/catalog --byte-budget 8192 --json
 ```
 
-Choose **Overview → Start onboarding** to copy a project or package report. The dashboard fits this report to 8,192 bytes. Inspect the omitted count. CLI reports are unbudgeted by default; in a source checkout after `0.1.0`, pass `--byte-budget` (1,024 to 32,768 UTF-8 bytes) to `git preflight`, `git risk`, or `git onboarding` to reproduce MCP record selection and omission counts (the budget applies to the report payload, separate from terminal formatting). Use `--db` after each subcommand for a custom database.
+Choose **Overview → Start onboarding** to copy a project or package report. The dashboard fits this report to 8,192 bytes. Inspect the omitted count. CLI reports are unbudgeted by default; pass `--byte-budget` (1,024 to 32,768 UTF-8 bytes) to `git preflight`, `git risk`, or `git onboarding` to reproduce MCP record selection and omission counts (the budget applies to the report payload, separate from terminal formatting). Use `--db` after each subcommand for a custom database.
 
 ### Reading the evidence
 

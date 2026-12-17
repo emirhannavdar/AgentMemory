@@ -2,11 +2,11 @@
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-emirhannavdar-agentmemory-79e0f3b4/badge.svg)](https://www.tensorblock.co/mcp/servers/github-emirhannavdar-agentmemory-79e0f3b4)
 
-[![PyPI stable](https://img.shields.io/badge/PyPI-0.1.0-147d68)](https://pypi.org/project/agentmemory-local/0.1.0/) [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab)](https://pypi.org/project/agentmemory-local/0.1.0/) [![CI](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
+[![PyPI stable](https://img.shields.io/badge/PyPI-0.2.0-147d68)](https://pypi.org/project/agentmemory-local/0.2.0/) [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab)](https://pypi.org/project/agentmemory-local/0.2.0/) [![CI](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
-**Help your coding agent check past decisions, historical risk and architecture before editing a file.**
+**Stop your coding agent from reintroducing reverted code, breaking dependency cycles, or ignoring past decisions.**
 
-Before your first saved conversation, AgentMemory can trace a dependency change to a commit in your repository, flag risky files and map module/package cycles locally. Review the evidence, save your reasoning and pass the decision to another session. If a supporting file changes, the next agent gets a review flag.
+Before your first saved conversation, AgentMemory scans local Git history to flag risky files, map module/package dependency cycles, and catch reintroduced dependencies or reverted blobs in your staged diff. Review the evidence, save your reasoning, and pass checkpoints across sessions. If a supporting file changes, the next agent gets a `needs_review` flag instead of stale advice.
 
 [Before you edit](#before-you-change-the-cache) · [Quick start](#quick-start) · [Connect an agent](#connect-an-agent) · [Session handoff](#try-a-handoff) · [Contribute](#contribute) · [Discussions](https://github.com/emirhannavdar/AgentMemory/discussions)
 
@@ -14,18 +14,21 @@ Before your first saved conversation, AgentMemory can trace a dependency change 
 
 | Capability | What it gives your coding agent | Availability |
 | --- | --- | --- |
-| **Git Intelligence & Preflight** | Traces dependency additions, reverts, exact renames, co-changes and workspace edges before an edit (`git_preflight`, `git_onboarding`). | PyPI `0.1.0` |
-| **Cross-Agent Session Handoff** | Shares decisions, error fixes and checkpoints across Codex, Claude Code and Cursor with worktree/clone isolation and byte budgets. | PyPI `0.1.0` |
-| **Historical Change Risk** | Surfaces repeated fixes, reversals, linked errors and stale decisions per file; keeps incomplete coverage explicitly `unknown` (`git risk`). | Source (`main`) |
-| **Git Architecture Map** | Extracts directed package/module edges, cycles, entry points, unresolved imports and topology-based layers without guessing from folder names (`git_architecture`). | Source (`main`) |
-| **Local-First SQLite + Dashboard** | One local SQLite/FTS5 database, optional CPU embeddings and a loopback web dashboard — no cloud service, API key or telemetry. | PyPI `0.1.0` |
+| **Git Diff Preflight & Reintroduction Checks** | Reviews `--staged`, `--working-tree`, and `--base` diffs for removed dependencies, exact reverted blobs, deleted files, and linked decisions without storing raw diff hunks (`git_diff_preflight`). | PyPI `0.2.0` |
+| **Git Architecture Map** | Extracts directed package/module edges, exact Tarjan SCC cycles, entry points, unresolved imports, and topology-based layers without guessing from folder names (`git_architecture`). | PyPI `0.2.0` |
+| **Historical Change Risk** | Surfaces repeated fixes, reversals, linked errors, and stale decisions per file with file-level coverage tracking; keeps genuinely incomplete coverage explicitly `unknown` (`git risk`). | PyPI `0.2.0` |
+| **Cross-Agent Session Handoff** | Shares decisions, error fixes, and checkpoints across Codex, Claude Code, and Cursor with worktree/clone isolation and strict UTF-8 byte budgets (`14` MCP tools). | PyPI `0.2.0` |
+| **Local-First SQLite + Dashboard** | One local SQLite/FTS5 database, optional CPU embeddings, and a loopback web dashboard — no cloud service, API key, or telemetry. | PyPI `0.2.0` |
 
 ```sh
-uv tool install agentmemory-local==0.1.0
+uv tool install agentmemory-local==0.2.0
 agentmemory setup --client codex        # or claude / cursor
 agentmemory git scan --limit 200
+agentmemory git preflight --staged      # review staged edits before committing
 agentmemory dashboard
 ```
+
+> Or run the MCP stdio server directly via `uvx --no-config agentmemory-local==0.2.0 --worktree /absolute/path/to/your/git-worktree`.
 
 <details>
 <summary>How AgentMemory compares to plain Markdown notes and hosted memory services</summary>
@@ -42,10 +45,10 @@ agentmemory dashboard
 
 ## Before you change the cache
 
-**[0.1.0 is on PyPI](https://pypi.org/project/agentmemory-local/0.1.0/).** Imagine a new session suggests adding Redis to speed up the catalog. A teammate already tried that and reverted it after an offline worker failed. How would the agent know?
+**[0.2.0 is on PyPI](https://pypi.org/project/agentmemory-local/0.2.0/).** Imagine a new session suggests adding Redis to speed up the catalog. A teammate already tried that and reverted it after an offline worker failed. How would the agent know?
 
 1. **Get oriented.** After you scan the worktree, `git_onboarding` gives the agent a map of the project from the saved snapshot.
-2. **Check the files.** `git_preflight` can surface the reversal, a linked error and the test that imports the renamed module. Check the commit and the saved rationale before reintroducing Redis. A revert alone cannot explain why it happened.
+2. **Check the files or staged diff.** `git_preflight` and `git_diff_preflight` surface the earlier removal or reversal, a linked error, and the test that imports the renamed module. Check the commit and the saved rationale before reintroducing Redis. A revert alone cannot explain why it happened.
 3. **Pass the decision forward.** Link the decision to a checkpoint. Another session using the same database can resume it. A changed manifest flags the decision for review. Linked worktrees share decisions but scan separately. An independent clone starts with its own memory.
 
 After [installation](#quick-start), try the CLI equivalents in your project. Substitute paths that exist in your checkout.
@@ -54,23 +57,20 @@ After [installation](#quick-start), try the CLI equivalents in your project. Sub
 agentmemory git scan --limit 200
 agentmemory git onboarding
 agentmemory git preflight --file services/catalog.py --file pyproject.toml
+agentmemory git preflight --staged
 ```
 
 ![Review a changed manifest, an offline worker failure and a catalog test in the local RC4 dashboard](docs/assets/rc4-preflight.png)
 
-For an agent, start with `git_onboarding` and request `git_preflight` for the files you plan to edit. Both read the local scan. The operator decides when to refresh it. [CLI and dashboard guide](docs/preflight.md) · [Eight measured scenarios](docs/preflight-benchmark.md)
+For an agent, start with `git_onboarding`, call `git_preflight` before editing, and run `git_diff_preflight` on staged or working-tree changes before committing. All read the local scan without silently refreshing it. [CLI and dashboard guide](docs/preflight.md) · [Eight measured scenarios](docs/preflight-benchmark.md)
 
-### Historical risk analysis (source checkout)
+### Historical risk analysis
 
-Before changing a file, check for earlier reversals, repeated fixes and unresolved decisions. Run `agentmemory git risk --file services/catalog.py` after a scan. The report includes reasons, affected files and test suggestions. A partial scan returns **unknown** and still shows the evidence it found.
+Before changing a file, check for earlier reversals, repeated fixes, and unresolved decisions. Run `agentmemory git risk --file services/catalog.py` after a scan, or pass `include_risk: true` to `git_preflight`. The report includes reasons, file-level coverage status, affected files, and test suggestions. Genuinely incomplete history returns **unknown** while still showing observed evidence. [Try the CLI, dashboard or MCP workflow](docs/preflight.md#historical-risk-analysis).
 
-This feature is available from source after 0.1.0. [Try the CLI, dashboard or MCP workflow](docs/preflight.md#historical-risk-analysis).
+### Architecture overview
 
-### Architecture overview (source checkout)
-
-Inspect directed package and module dependencies, dependency cycles, entry points, unresolved imports and conservatively inferred layers from your saved scan. Run `agentmemory git architecture --json` (or `--package <dir>`), open **Git Intelligence → Architecture**, or call the read-only `git_architecture` MCP tool. Ambiguous, cyclic and isolated modules stay `unclassified` instead of guessing from directory names.
-
-This feature is available from source after 0.1.0. [Architecture guide](docs/git-architecture.md).
+Inspect directed package and module dependencies, exact cycle presence, entry points, unresolved imports, and conservatively inferred layers from your saved scan. Run `agentmemory git architecture --json` (or `--package <dir>`), open **Git Intelligence → Architecture**, or call the read-only `git_architecture` MCP tool. Ambiguous, cyclic, and isolated modules stay `unclassified` instead of guessing from directory names. [Architecture guide](docs/git-architecture.md).
 
 ## Why did we remove Redis?
 
@@ -123,7 +123,7 @@ In [eight controlled questions](docs/git-context-benchmark.md), 2,048 bytes per 
 Use Python 3.12+, Git and [uv](https://docs.astral.sh/uv/). Run these commands in a Git project with at least one commit. You can try the dashboard without an agent account. For an isolated test, use the [Redis walkthrough](docs/redis-walkthrough.md).
 
 ```sh
-uv tool install agentmemory-local==0.1.0
+uv tool install agentmemory-local==0.2.0
 agentmemory doctor --mcp
 agentmemory git scan --dry-run
 agentmemory git scan --limit 200
@@ -160,11 +160,11 @@ The CLI, dashboard and MCP server share a local SQLite database. You choose what
 
 ## Install
 
-For the latest stable version, run `uv tool install agentmemory-local`. The examples pin 0.1.0 for reproducibility.
+For the latest stable version, run `uv tool install agentmemory-local`. The examples pin 0.2.0 for reproducibility.
 
 **Python 3.12+ · Git · Windows, Linux and macOS**
 
-[PyPI stable](https://pypi.org/project/agentmemory-local/0.1.0/) · [Release notes](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.1.0)
+[PyPI stable](https://pypi.org/project/agentmemory-local/0.2.0/) · [Release notes](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.2.0)
 
 ### Connect an agent
 
@@ -175,11 +175,11 @@ agentmemory setup --client codex
 agentmemory doctor --mcp
 ```
 
-Restart the client and approve the server if prompted. Open **Agents** to inspect the worktree and database. Published `0.1.0` exposes twelve MCP tools; the current source checkout after `0.1.0` adds read-only `git_architecture` and `git_diff_preflight` (fourteen tools total; verify live with `agentmemory doctor --mcp`). Check the client separately by asking it to read a finding.
+Restart the client and approve the server if prompted. Open **Agents** to inspect the worktree and database. `agentmemory-local` `0.2.0` exposes **14** local MCP tools (verify live with `agentmemory doctor --mcp`). Check the client separately by asking it to read a finding.
 
 | Purpose | MCP tools |
 | --- | --- |
-| Review a project or proposed edit | `git_onboarding`, `git_preflight`, `git_architecture` (source), `git_diff_preflight` (source) |
+| Review a project, architecture, or proposed edit | `git_onboarding`, `git_preflight`, `git_architecture`, `git_diff_preflight` |
 | Read a saved Git scan | `git_overview`, `git_findings`, `git_explain` |
 | Remember decisions | `memory_store`, `memory_get`, `memory_search` |
 | Reuse fixes | `error_store`, `error_search` |
@@ -189,8 +189,9 @@ Restart the client and approve the server if prompted. Open **Agents** to inspec
 
 ### Other install options
 
-- **pip** — Run `python -m pip install agentmemory-local==0.1.0` in a dedicated virtual environment. Keep the environment installed.
-- **Upgrade from a release candidate** — Back up your database, then run `uv tool install --upgrade agentmemory-local==0.1.0` if you used uv. Restart the client, check `agentmemory doctor --mcp` and refresh older Git scans once.
+- **uvx** — Launch the MCP server directly with `uvx --no-config agentmemory-local==0.2.0 --worktree /absolute/path/to/your/git-worktree`.
+- **pip** — Run `python -m pip install agentmemory-local==0.2.0` in a dedicated virtual environment. Keep the environment installed.
+- **Upgrade from 0.1.0 or an earlier release** — Back up your database, then run `uv tool install --upgrade agentmemory-local==0.2.0` if you used uv. Restart the client, check `agentmemory doctor --mcp`, and refresh older Git scans once.
 - **Agent-assisted source install** — Open your target project in a coding agent that can run local commands and send the prompt below. This installs the repository version, which may differ from the pinned package.
 
 ```text

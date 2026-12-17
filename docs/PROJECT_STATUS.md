@@ -2,11 +2,12 @@
 
 Updated **2026-12-17**. Current development **Phase 3 — Intelligent and Reliable Memory**. Phase 2 host validation continues.
 
-## Post-0.1.0 development (0.2.0 target)
+## Release 0.2.0 preparation
 
 - **Historical risk analysis (#64, #68)** — Added read-only file-level review priority (`git risk`, dashboard and opt-in `git_preflight(include_risk=true)`), keeping incomplete scan coverage explicit as `unknown` while separating unrelated repository-wide exclusions from file-level lineage coverage.
 - **Git Architecture** — Added shared read-only package, module, cycle, entry point, unresolved import and topology-based layer analysis via `git architecture`, `git_architecture` MCP tool, and **Git Intelligence → Architecture**. See [Git Architecture](git-architecture.md) and [ADR 0013](decisions/0013-git-architecture.md).
-- **Git Diff Preflight & V1 Reintroduction Checks (#86, #87)** — Added read-only `git preflight --staged/--working-tree/--base` and `git_diff_preflight` MCP tool (current source checkout exposes 14 MCP tools vs. 12 in published `0.1.0`; verify live with `agentmemory doctor --mcp`). See [Diff preflight guide](preflight.md#diff-preflight-and-reintroduction-checks-source-checkout).
+- **Git Diff Preflight & V1 Reintroduction Checks (#86, #87)** — Added read-only `git preflight --staged/--working-tree/--base` and `git_diff_preflight` MCP tool (14 MCP tools total in `0.2.0`; verify live with `agentmemory doctor --mcp`), with strict UTF-8 byte-budget enforcement across manifest issues, single-snapshot consistency, and `packaging.requirements` dependency parsing (`FORMAT = 7`). See [Diff preflight guide](preflight.md#diff-preflight-and-reintroduction-checks).
+- **MCP Registry readiness (#66)** — Added the `agentmemory-local` console script, validated `2025-12-11` `server.json`, PyPI `<!-- mcp-name: io.github.emirhannavdar/agentmemory -->` ownership marker in `docs/PYPI.md`, and manual GitHub OIDC publishing workflow.
 
 ## Stable release 0.1.0
 

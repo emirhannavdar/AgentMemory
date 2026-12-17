@@ -18,15 +18,15 @@ The client decides whether to follow these instructions. Setup does not install 
 
 When saving a handoff, return the checkpoint ID and session ID to the user. In the next session pass exactly one ID to `session_resume`. A request for the latest checkpoint needs the session ID.
 
-For the [published 0.1.0 package](https://pypi.org/project/agentmemory-local/0.1.0/), use the following in your target Git worktree. Keep the tool environment installed. Replace `codex` with `claude` or `cursor` as appropriate.
+For the [published 0.2.0 package](https://pypi.org/project/agentmemory-local/0.2.0/), use the following in your target Git worktree. Keep the tool environment installed. Replace `codex` with `claude` or `cursor` as appropriate.
 
 ```sh
-uv tool install agentmemory-local==0.1.0
+uv tool install agentmemory-local==0.2.0
 agentmemory setup --client codex
 agentmemory doctor --mcp
 ```
 
-Expect twelve local tools. Restart the client. To inspect history, run `agentmemory git scan` in that worktree before asking for Git findings. The [Redis walkthrough](redis-walkthrough.md) is isolated from your project.
+Expect fourteen local tools. Restart the client. To inspect history, run `agentmemory git scan` in that worktree before asking for Git findings. The [Redis walkthrough](redis-walkthrough.md) is isolated from your project.
 
 ### Installing from the repository
 

@@ -1,6 +1,6 @@
 # Git Architecture
 
-Available in the source checkout after 0.1.0 (targeted for 0.2.0). Read-only architecture reports extract package, module, cycle, entry point and inferred layer relationships from the saved local Git scan.
+Included in `0.2.0` and later. Read-only architecture reports extract package, module, cycle, entry point and inferred layer relationships from the saved local Git scan.
 
 Reading an architecture report never starts a scan, fetches from Git, executes repository code or modifies the project memory SQLite database. When called over MCP with local usage reporting enabled (the default unless `AGENTMEMORY_USAGE=0` or disabled in project settings), the MCP server may still record content-free daily call counters in the separate per-user `reports/usage.sqlite3` file. See [Usage reports](MCP.md#usage-reports).
 
@@ -9,17 +9,17 @@ Reading an architecture report never starts a scan, fetches from Git, executes r
 First scan the target worktree locally, then query architecture through the CLI, MCP or the local dashboard.
 
 ```sh
-uv run --project /path/to/AgentMemory agentmemory git scan --limit 200
-uv run --project /path/to/AgentMemory agentmemory git architecture --json
-uv run --project /path/to/AgentMemory agentmemory git architecture --package apps/web --json
-uv run --project /path/to/AgentMemory agentmemory git architecture --budget 8192 --json
+agentmemory git scan --limit 200
+agentmemory git architecture --json
+agentmemory git architecture --package apps/web --json
+agentmemory git architecture --budget 8192 --json
 ```
 
 Use the same `--db` option after each subcommand when using a custom SQLite database. Pass `--budget` (1,024 to 32,768 UTF-8 bytes) to reproduce MCP byte-budget packing from the CLI; omit it for unbudgeted CLI output.
 
 ### MCP tool
 
-Source builds after `0.1.0` expose the read-only `git_architecture` tool alongside `git_diff_preflight` (fourteen MCP tools total on `main`; published `0.1.0` exposes twelve — verify live with `agentmemory doctor --mcp`).
+`agentmemory-local` `0.2.0` exposes the read-only `git_architecture` tool alongside `git_diff_preflight` (14 MCP tools total; verify live with `agentmemory doctor --mcp`).
 
 ```json
 {"package": "apps/web", "byte_budget": 8192}
