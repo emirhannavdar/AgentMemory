@@ -18,8 +18,16 @@ from agentmemory.storage import add_decision, initialize_storage
 
 
 @pytest.fixture
-def browser_page(tmp_path, monkeypatch):
-    playwright = pytest.importorskip("playwright.sync_api")
+def browser_page(tmp_path, monkeypatch, request):
+    require_browser = os.environ.get("AGENTMEMORY_REQUIRE_BROWSER") == "1"
+    if require_browser:
+        try:
+            from playwright import sync_api as playwright
+        except ImportError as error:
+            pytest.fail(f"Playwright is required when AGENTMEMORY_REQUIRE_BROWSER=1: {error}")
+    else:
+        playwright = pytest.importorskip("playwright.sync_api")
+
     for variable in ("LOCALAPPDATA", "HOME", "XDG_DATA_HOME"):
         monkeypatch.setenv(variable, str(tmp_path))
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
@@ -41,13 +49,21 @@ def browser_page(tmp_path, monkeypatch):
     with LocalServer(memory, 0) as http, playwright.sync_playwright() as engine:
         binary = os.environ.get("CHROME_PATH") or engine.chromium.executable_path
         if not Path(binary).is_file():
-            pytest.skip("Install Chromium with Playwright or set CHROME_PATH")
+            message = "Install Chromium with Playwright or set CHROME_PATH"
+            if require_browser:
+                pytest.fail(f"{message} (AGENTMEMORY_REQUIRE_BROWSER=1)")
+            pytest.skip(message)
         browser = engine.chromium.launch(executable_path=binary)
         thread = Thread(target=http.serve_forever, daemon=True)
         thread.start()
         errors = []
+        artifacts_dir = os.environ.get("AGENTMEMORY_BROWSER_ARTIFACTS")
+        context = browser.new_context(locale="en-US")
+        if artifacts_dir:
+            context.tracing.start(screenshots=True, snapshots=True)
+        failed = False
         try:
-            page = browser.new_page(locale="en-US")
+            page = context.new_page()
             page.set_default_timeout(10000)
             page.set_default_navigation_timeout(30000)
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -55,7 +71,29 @@ def browser_page(tmp_path, monkeypatch):
             page.wait_for_selector(".stats")
             yield page
             assert not errors
+        except BaseException:
+            failed = True
+            if artifacts_dir:
+                out = Path(artifacts_dir)
+                out.mkdir(parents=True, exist_ok=True)
+                safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in request.node.name)
+                try:
+                    page.evaluate("history.replaceState(null, '', '/')")
+                    page.screenshot(path=str(out / f"{safe_name}.png"), full_page=True)
+                except Exception:
+                    pass
+                try:
+                    context.tracing.stop(path=str(out / f"{safe_name}-trace.zip"))
+                except Exception:
+                    pass
+            raise
         finally:
+            if artifacts_dir and not failed:
+                try:
+                    context.tracing.stop()
+                except Exception:
+                    pass
+            context.close()
             browser.close()
             http.shutdown()
             thread.join()

@@ -40,6 +40,55 @@ jobs:
       - name: Verify clean Codex setup
         run: uv run --locked --offline --no-sync python scripts/check_clean_install.py
 
+  browser:
+    name: Dashboard browser regressions (Ubuntu Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+      - name: Verify Git
+        run: git --version
+      - name: Install locked browser test dependencies
+        run: uv sync --locked --python 3.12 --group browser
+      - name: Install Chromium and Linux dependencies
+        run: uv run --locked --offline --no-sync playwright install --with-deps chromium
+      - name: Run Dashboard, Architecture, RC3, and RC4 browser regressions
+        env:
+          AGENTMEMORY_REQUIRE_BROWSER: "1"
+          AGENTMEMORY_BROWSER_ARTIFACTS: ${{ runner.temp }}/browser-artifacts
+        run: |
+          uv run --locked --offline --no-sync pytest -q -rs \
+            --junitxml="${{ runner.temp }}/browser-junit.xml" \
+            tests/test_dashboard_browser.py \
+            tests/test_architecture_browser.py \
+            tests/test_rc3_browser.py \
+            tests/test_rc4_browser.py
+          uv run --locked --offline --no-sync python -c "
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse('${{ runner.temp }}/browser-junit.xml').getroot()
+          suites = [root] if root.tag == 'testsuite' else list(root.findall('testsuite'))
+          tests = sum(int(s.attrib.get('tests', 0)) for s in suites)
+          skipped = sum(int(s.attrib.get('skipped', 0)) for s in suites)
+          failures = sum(int(s.attrib.get('failures', 0)) + int(s.attrib.get('errors', 0)) for s in suites)
+          print(f'Browser suite summary: tests={tests}, skipped={skipped}, failures={failures}')
+          if tests < 16 or skipped != 0 or failures != 0:
+              sys.exit(1)
+          "
+      - name: Upload synthetic failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failure-artifacts
+          path: ${{ runner.temp }}/browser-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+
   semantic:
     name: Real embedding model (Linux)
     if: github.event_name == 'workflow_dispatch' && inputs.semantic

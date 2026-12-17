@@ -14,4 +14,22 @@ uv run --locked --offline --no-sync python scripts/check_clean_install.py
 
 The clean setup check reuses the uv package cache populated by the first command and installs no development dependencies into its temporary environment. The real-model test is expected to skip in the core suite. The `--offline` flag applies to uv package operations.
 
+### Dashboard browser regressions (Chromium)
+
+CI runs a dedicated Ubuntu Chromium job (`Dashboard browser regressions (Ubuntu Chromium)`) using the test-only `browser` dependency group (`playwright` is kept out of runtime dependencies). Setting `AGENTMEMORY_REQUIRE_BROWSER=1` turns a missing Playwright package or Chromium executable into a failure instead of a skip, and the job verifies that all browser suites ran with zero skips.
+
+Run the browser regression suites locally:
+
+```text
+uv sync --locked --python 3.12 --group browser
+uv run --locked --offline --no-sync playwright install chromium
+AGENTMEMORY_REQUIRE_BROWSER=1 uv run --locked --offline --no-sync pytest -q -rs \
+  tests/test_dashboard_browser.py \
+  tests/test_architecture_browser.py \
+  tests/test_rc3_browser.py \
+  tests/test_rc4_browser.py
+```
+
+On Windows PowerShell, set `$env:AGENTMEMORY_REQUIRE_BROWSER = "1"` (and optionally `$env:CHROME_PATH` to a local Chrome/Chromium executable) before running `pytest`. Without `AGENTMEMORY_REQUIRE_BROWSER=1`, ordinary local `pytest` runs continue to skip browser tests cleanly when Playwright or Chromium is absent.
+
 To test the real embedding model on Linux, start the CI workflow manually with the `semantic` input enabled. That job installs the optional dependencies, downloads the pinned model once, then runs the semantic and MCP tests. [Running workflows manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Using uv in GitHub Actions](https://docs.astral.sh/uv/guides/integration/github/)
