@@ -298,6 +298,8 @@ def build_graph(
             "relative_imports": list(row.get("relative_imports", [])),
             "truncated_imports": int(row.get("truncated_imports") or 0),
             "truncated_relative_imports": int(row.get("truncated_relative_imports") or 0),
+            "rejected_imports": int(row.get("rejected_imports") or 0),
+            "rejected_relative_imports": int(row.get("rejected_relative_imports") or 0),
             "limitation": row.get("limitation", ""),
             "basis": "observed",
             "commit": commit_for(path, row.get("commit", head)),
@@ -574,15 +576,20 @@ def build_graph(
         pkg_truncated = any(
             m["truncated_imports"] or m["truncated_relative_imports"] for m in modules_by_pkg[pkg]
         )
+        pkg_rejected = any(
+            m["rejected_imports"] or m["rejected_relative_imports"] for m in modules_by_pkg[pkg]
+        )
         mod_reasons = list(mod_cycle_info["reasons"])
         if pkg_truncated and "import_limit" not in mod_reasons:
             mod_reasons.append("import_limit")
+        if pkg_rejected and "rejected_import" not in mod_reasons:
+            mod_reasons.append("rejected_import")
         module_cycle_stats[pkg] = {
             "has_cycles": mod_cycle_info["has_cycles"],
             "cyclic_components": mod_cycle_info["cyclic_components"],
             "cyclic_nodes": len(mod_cycle_info["cyclic_nodes"]),
             "listed": len(mod_cycle_info["cycles"]),
-            "incomplete": mod_cycle_info["incomplete"] or pkg_truncated,
+            "incomplete": mod_cycle_info["incomplete"] or pkg_truncated or pkg_rejected,
             "reasons": sorted(mod_reasons),
         }
         for seq in mod_cycle_info["cycles"]:
@@ -644,7 +651,13 @@ def build_graph(
         mod["package"]
         for mod in modules_by_path.values()
         if mod["language"] == "Python"
-        and (mod["truncated_imports"] or mod["truncated_relative_imports"] or mod["limitation"])
+        and (
+            mod["truncated_imports"]
+            or mod["truncated_relative_imports"]
+            or mod["rejected_imports"]
+            or mod["rejected_relative_imports"]
+            or mod["limitation"]
+        )
     }
 
     for path, mod in modules_by_path.items():
@@ -766,6 +779,21 @@ def build_graph(
             parts.append(f"{total_rel} relative")
         notes.append(
             f"Import parser limit reached in {len(truncated_modules)} Python module(s) "
+            f"({' and '.join(parts)} imports omitted); missing edges may hide dependencies or cycles."
+        )
+    rejected_modules = [
+        m for m in modules_by_path.values() if m["rejected_imports"] or m["rejected_relative_imports"]
+    ]
+    if rejected_modules:
+        total_rej_abs = sum(m["rejected_imports"] for m in rejected_modules)
+        total_rej_rel = sum(m["rejected_relative_imports"] for m in rejected_modules)
+        parts = []
+        if total_rej_abs:
+            parts.append(f"{total_rej_abs} absolute")
+        if total_rej_rel:
+            parts.append(f"{total_rej_rel} relative")
+        notes.append(
+            f"Unsupported or rejected Python imports omitted in {len(rejected_modules)} Python module(s) "
             f"({' and '.join(parts)} imports omitted); missing edges may hide dependencies or cycles."
         )
     if has_js_ts_modules:

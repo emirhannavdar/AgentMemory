@@ -22,11 +22,11 @@ def classify_node(node: dict, *, scope: str) -> tuple[str, str]:
         if incoming == 0 and outgoing == 0:
             return (
                 "unclassified",
-                "Import parser limit in this package may hide incoming or outgoing edges; isolation and layer cannot be verified.",
+                "Incomplete Python import parsing in this package may hide incoming or outgoing edges; isolation and layer cannot be verified.",
             )
         return (
             "unclassified",
-            "Truncated Python imports in this package may hide incoming edges, outgoing edges, or cycles; inferred layer withheld.",
+            "Incomplete Python import parsing in this package may hide incoming edges, outgoing edges, or cycles; inferred layer withheld.",
         )
     if incoming == 0 and outgoing == 0:
         if scope == "module" and node.get("language") in {"JavaScript", "TypeScript"}:

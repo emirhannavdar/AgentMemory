@@ -181,6 +181,7 @@ function cycleReasonLabel(code) {
   return (
     {
       import_limit: "Python import parser limit (omitted imports may hide dependencies or cycles)",
+      rejected_import: "unsupported or rejected Python imports (omitted imports may hide dependencies or cycles)",
       length_limit: "cycle length limit",
       count_limit: "cycle count limit",
       visit_limit: "DFS visit limit",
@@ -199,11 +200,15 @@ function classifyCycleStatus({
   omittedTotal,
   hasSummaryCycleTruth,
   truncatedImportModules,
+  rejectedImportModules,
 }) {
+  const graphIncompleteReasons = new Set(["import_limit", "rejected_import"]);
   const graphIncomplete =
-    truncationReasons.includes("import_limit") || Number(truncatedImportModules || 0) > 0;
+    truncationReasons.some(r => graphIncompleteReasons.has(r)) ||
+    Number(truncatedImportModules || 0) > 0 ||
+    Number(rejectedImportModules || 0) > 0;
   const exampleTruncated =
-    truncationReasons.some(r => r !== "import_limit") || Number(omittedCycles || 0) > 0;
+    truncationReasons.some(r => !graphIncompleteReasons.has(r)) || Number(omittedCycles || 0) > 0;
   const truncatedUnverified = !hasCycles && !hasSummaryCycleTruth && Number(omittedTotal || 0) > 0;
 
   let statText = "None";
@@ -341,6 +346,7 @@ function architecturePanel(host, initialItems) {
       omittedTotal,
       hasSummaryCycleTruth,
       truncatedImportModules: summary.truncated_import_modules ?? 0,
+      rejectedImportModules: summary.rejected_import_modules ?? 0,
     });
     const { graphIncomplete, exampleTruncated, truncatedUnverified } = cycleStatus;
     const cycleStatText = cycleStatus.statText;
@@ -544,8 +550,8 @@ function architecturePanel(host, initialItems) {
           p.modules + " modules",
           p.has_module_cycles
             ? "module cycles detected (" + p.cyclic_modules + " cyclic)"
-            : p.module_cycles_incomplete || p.truncated_import_modules > 0
-              ? "module cycles unknown (import limit)"
+            : p.module_cycles_incomplete || p.truncated_import_modules > 0 || p.rejected_import_modules > 0
+              ? "module cycles unknown (incomplete imports)"
               : p.module_cycles + " module cycles",
           p.isolation_unknown_modules
             ? p.isolated_modules + " isolated (" + p.isolation_unknown_modules + " unknown)"

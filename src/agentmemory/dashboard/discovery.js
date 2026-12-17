@@ -70,6 +70,13 @@ async function showDiscovery() {
         info.payload_bytes.toLocaleString() + " bytes of project scan data","meta"));
       surface.append(element("p",(info.config.quick ? "Manifests only" : "Supported files") +
         " / " + (info.config.prefix || "Root") + " / " + (info.config.auto ? "Auto refresh on" : "Manual refresh"),"meta"));
+      if (info.coverage) {
+        const c = info.coverage;
+        const parts = [c.inspected + " inspected"];
+        if (c.partially_inspected) parts.push(c.partially_inspected + " partial");
+        if (c.skipped) parts.push(c.skipped + " skipped");
+        surface.append(element("p","Snapshot coverage: " + parts.join(" / "),"meta"));
+      }
       if (info.gaps.length) surface.append(element("p",info.gaps.join(", "),"warning"));
     }
     surface.append(element("p","Read committed files and Git history at HEAD. Unsaved edits stay out. Structural results and short subjects stay in local SQLite. Clear scans removes them across linked worktrees."));

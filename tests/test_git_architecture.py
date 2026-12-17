@@ -1004,3 +1004,215 @@ def test_truncated_package_does_not_taint_unrelated_complete_package_and_scan_me
     )
     assert cli_trunc.exit_code == 0, cli_trunc.output
     assert json.loads(cli_trunc.stdout) == trunc_report
+
+
+def test_python_source_accepts_long_dotted_imports_and_tracks_rejected_imports():
+    # 95, 96, 97, and 113-character dotted absolute imports are accepted via per-component validation.
+    mod_95 = "pkg." + ".".join(f"comp{i:02d}" for i in range(13))  # 94 chars -> pad cleanly
+    mod_95 = "pkg.aaaa." + ".".join(f"comp{i:02d}" for i in range(12)) + ".ab"
+    assert len(mod_95) == 95
+    mod_96 = mod_95 + "c"
+    assert len(mod_96) == 96
+    mod_97 = mod_95 + "cd"
+    assert len(mod_97) == 97
+    mod_113 = "pkg." + ".".join(f"component{i}" for i in range(10))
+    assert len(mod_113) == 113
+    unicode_long = "öçş.ğüı." + ".".join(f"modül{i:02d}" for i in range(14))
+    assert len(unicode_long) > 96
+
+    src = "\n".join(
+        [
+            f"import {mod_95}",
+            f"import {mod_96}",
+            f"import {mod_97}",
+            f"import {mod_113}",
+            f"import {unicode_long}",
+            f"from .{mod_113} import helper",
+            f"from .{unicode_long} import yardımcı",
+        ]
+    )
+    facts = python_source(src)
+    assert facts["imports"] == sorted([mod_95, mod_96, mod_97, mod_113, unicode_long])
+    assert {r["module"] for r in facts["relative_imports"]} == {mod_113, unicode_long}
+    assert "rejected_imports" not in facts
+    assert "rejected_relative_imports" not in facts
+    assert "limitation" not in facts
+
+    # Sensitive and over-bound identifiers are rejected without ever storing or revealing their names.
+    # 34-char ghp_ token is < 40 chars so it specifically verifies reject_secrets() runs per component.
+    secret_tok = "ghp_1234567890abcdef1234567890abcdef"
+    long_pat = "github_pat_" + "a" * 42
+    too_deep = ".".join(f"p{i}" for i in range(35))
+    too_long_part = "a" * 45
+    rejected_src = "\n".join(
+        [
+            "import pkg.safe_mod",
+            f"import pkg.{secret_tok}",
+            f"import pkg.{long_pat}",
+            f"import {too_deep}",
+            f"from . import {too_long_part}",
+            f"from .{secret_tok} import item",
+        ]
+    )
+    rej = python_source(rejected_src)
+    assert rej["imports"] == ["pkg.safe_mod"]
+    assert "relative_imports" not in rej
+    assert rej["rejected_imports"] == 3
+    assert rej["rejected_relative_imports"] == 2
+    assert "3 absolute and 2 relative" in rej["limitation"]
+    serialized = json.dumps(rej)
+    for forbidden in (secret_tok, long_pat, too_deep, too_long_part):
+        assert forbidden not in serialized
+
+    # Mixed accepted, truncated, and rejected imports report both counts distinctly without leaking names.
+    mixed_src = (
+        "\n".join(f"import ext_{i:03d}" for i in range(62))
+        + f"\nimport pkg.{secret_tok}\n"
+        + f"from . import {too_long_part}\n"
+    )
+    mixed = python_source(mixed_src)
+    assert len(mixed["imports"]) == 60
+    assert mixed["truncated_imports"] == 2
+    assert mixed["rejected_imports"] == 1
+    assert mixed["rejected_relative_imports"] == 1
+    assert "limit" in mixed["limitation"] and "unsupported or rejected" in mixed["limitation"]
+    assert secret_tok not in json.dumps(mixed)
+    assert too_long_part not in json.dumps(mixed)
+
+
+def test_long_dotted_import_cycle_and_rejected_import_incomplete_coverage(project, monkeypatch):
+    root = project.directory
+    parts = [f"component{i}" for i in range(10)]
+    dotted = "pkg." + ".".join(parts)
+    assert len(dotted) == 113
+
+    put(root, "pkg/__init__.py", "")
+    for depth in range(1, len(parts)):
+        put(root, "pkg/" + "/".join(parts[:depth]) + "/__init__.py", "")
+    deep_file = "pkg/" + "/".join(parts) + ".py"
+    put(root, "pkg/hub.py", f"import {dotted}\n")
+    put(root, deep_file, "import pkg.hub\n")
+    commit(root, "Add 113-char dotted import cycle")
+    scan(project)
+
+    report = analyze(project)
+    assert report["summary"]["module_edges"] == 2
+    assert report["summary"]["has_cycles"] is True
+    assert report["summary"]["cycles_incomplete"] is False
+    assert report["summary"]["unresolved"] == 0
+    assert report.get("gaps", []) == []
+
+    # Legacy FORMAT = 5 snapshot is flagged stale under FORMAT = 6 without mutating the DB on read.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(snapshots, "FORMAT", 5)
+        scan(project)
+    before = project.database.read_bytes()
+    stale = analyze(project)
+    assert stale["state"] == "stale"
+    assert project.database.read_bytes() == before
+
+    # Rejected sensitive import hides an edge and propagates incomplete coverage without leaking the token.
+    secret_mod = "ghp_1234567890abcdef1234567890abcdef1234"
+    put(root, "pkg/hub.py", f"import pkg.{secret_mod}\n")
+    put(root, "pkg/solo.py", "")
+    put(root, deep_file, "import pkg.hub\n")
+    commit(root, "Replace cycle edge with rejected sensitive identifier")
+    scan(project)
+
+    inc = analyze(project)
+    assert inc["summary"]["has_cycles"] is False
+    assert inc["summary"]["cycles_incomplete"] is True
+    assert "rejected_import" in inc["summary"]["cycle_truncation_reasons"]
+    assert inc["summary"]["rejected_import_modules"] == 1
+    assert inc["summary"]["rejected_imports"] == 1
+    assert any("Unsupported or rejected Python imports" in gap for gap in inc.get("gaps", []))
+    mods = {item["path"]: item for item in by_kind(inc, "module")}
+    assert mods["pkg/hub.py"]["rejected_imports"] == 1
+    assert mods["pkg/hub.py"]["layer"] == "unclassified"
+    assert mods["pkg/solo.py"]["isolated"] is False
+    assert mods["pkg/solo.py"]["isolation_status"] == "unknown"
+    assert mods["pkg/solo.py"]["observed_isolated"] is True
+    assert secret_mod not in json.dumps(inc)
+    # Verify the rejected secret token was never written to SQLite either.
+    assert secret_mod.encode("utf-8") not in project.database.read_bytes()
+
+
+def test_cached_snapshot_coverage_semantics_across_cold_warm_delta_and_legacy(project, monkeypatch):
+    import sqlite3
+    from agentmemory.git_intelligence import service as git_service
+
+    root = project.directory
+    padding = "\n".join(f"import ext_{i:03d}" for i in range(60))
+    secret_mod = "ghp_1234567890abcdef1234567890abcdef1234"
+    put(root, "pkg/__init__.py", "")
+    put(root, "pkg/truncated.py", padding + "\nimport pkg.other\n")
+    put(root, "pkg/rejected.py", f"import pkg.{secret_mod}\n")
+    put(root, "pkg/other.py", "value = 1\n")
+    put(root, "pkg/broken.py", "def bad(:\n")
+    (root / "pkg/blob.bin").write_bytes(b"\x00\x01\x02")
+    commit(root, "Seed mixed inspection coverage fixture")
+
+    # 1. Cold scan records identical execution metrics and persistent snapshot coverage.
+    cold = scan(project)
+    assert cold["cached"] is False
+    expected_cov = {
+        "inspected": 4,
+        "fully_inspected": 2,
+        "partially_inspected": 2,
+        "skipped": 2,
+        "skip_breakdown": {"binary": 1, "malformed": 1},
+        "partial_breakdown": {"import_limit": 1, "rejected_import": 1},
+    }
+    assert cold["coverage"] == expected_cov
+    assert cold["metrics"]["inspected"] == 4
+    assert cold["metrics"]["partially_inspected"] == 2
+    assert cold["metrics"]["partial_breakdown"] == {"import_limit": 1, "rejected_import": 1}
+
+    # 2. Identical HEAD warm scan keeps zero newly inspected execution metrics while exposing saved coverage.
+    warm = scan(project)
+    assert warm["cached"] is True
+    assert warm["metrics"]["inspected"] == 0
+    assert warm["metrics"]["partially_inspected"] == 0
+    assert warm["metrics"]["skipped"] == 0
+    assert warm["metrics"]["partial_breakdown"] == {}
+    assert warm["metrics"]["new_commits"] == 0
+    assert warm["coverage"] == expected_cov
+
+    # 3. service.status() and CLI git status expose the same persistent coverage.
+    st = git_service.status(project)
+    assert st["coverage"] == expected_cov
+    monkeypatch.chdir(root)
+    cli_st = CliRunner().invoke(app, ["git", "status", "--db", str(project.database), "--json"])
+    assert cli_st.exit_code == 0, cli_st.output
+    assert json.loads(cli_st.stdout)["coverage"] == expected_cov
+
+    # 4. Delta scan reusing cached blob facts updates persistent coverage accurately.
+    put(root, "pkg/extra.py", "x = 2\n")
+    commit(root, "Add extra module for delta scan")
+    delta = scan(project)
+    assert delta["cached"] is False
+    assert delta["coverage"] == {
+        **expected_cov,
+        "inspected": 5,
+        "fully_inspected": 3,
+    }
+    assert scan(project)["coverage"] == delta["coverage"]
+
+    # 5. Legacy snapshot missing explicit 'coverage' key synthesizes it cleanly from stored 'metrics'.
+    with sqlite3.connect(project.database) as db:
+        rows = db.execute("SELECT project, checkout, info FROM git_scan").fetchall()
+        for proj_id, slot, raw_info in rows:
+            info = json.loads(raw_info)
+            info.pop("coverage", None)
+            db.execute(
+                "UPDATE git_scan SET info=? WHERE project=? AND checkout=?",
+                (json.dumps(info), proj_id, slot),
+            )
+        db.commit()
+
+    legacy_status = git_service.status(project)
+    assert legacy_status["coverage"] == delta["coverage"]
+    legacy_warm = scan(project)
+    assert legacy_warm["cached"] is True
+    assert legacy_warm["metrics"]["inspected"] == 0
+    assert legacy_warm["coverage"] == delta["coverage"]

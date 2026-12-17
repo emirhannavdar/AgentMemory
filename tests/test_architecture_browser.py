@@ -578,6 +578,36 @@ def test_architecture_cycle_status_and_isolation_coverage_states(browser_page, t
             },
             "items": [],
         },
+        # 6. Rejected import with no observed cycle -> Unknown / Incomplete
+        {
+            "state": "partial",
+            "head": "a" * 40,
+            "commits": 1,
+            "gaps": ["Unsupported or rejected Python imports omitted 1 absolute imports across 1 module(s); dependency and cycle analysis is incomplete."],
+            "packages": ["."],
+            "summary": {
+                "level": "module",
+                "packages": 1,
+                "modules": 2,
+                "package_edges": 0,
+                "module_edges": 0,
+                "has_cycles": False,
+                "cyclic_components": 0,
+                "cyclic_nodes": 0,
+                "cycles": 0,
+                "cycle_examples": 0,
+                "omitted_cycles": 0,
+                "cycles_incomplete": True,
+                "cycle_truncation_reasons": ["rejected_import"],
+                "rejected_import_modules": 1,
+                "entry_points": 0,
+                "isolated_modules": 0,
+                "isolation_unknown_modules": 2,
+                "unresolved": 0,
+                "unclassified": 2,
+            },
+            "items": [],
+        },
     ]
     current_idx = {"value": 0}
 
@@ -643,3 +673,8 @@ def test_architecture_cycle_status_and_isolation_coverage_states(browser_page, t
     reload_state(4)
     assert read_cards()["Cycle status"] == "Detected (2 nodes) · incomplete"
     assert "response byte budget" in page.locator(".archCycles").inner_text()
+
+    # 6. Rejected import with no observed cycle -> Unknown / Incomplete
+    reload_state(5)
+    assert read_cards()["Cycle status"] == "Unknown / Incomplete"
+    assert "unsupported or rejected Python imports" in page.locator(".archCycles").inner_text()

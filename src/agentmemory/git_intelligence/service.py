@@ -16,7 +16,7 @@ from ..storage import (
 )
 from . import cache, lineage, snapshots
 from .reader import ScanError, allowed
-from .scan import context
+from .scan import context, snapshot_coverage
 from .scan import scan as scan
 
 
@@ -52,6 +52,8 @@ def status(memory):
                                ("git_previous_scan","info"), ("git_previous_finding","item"), ("git_lineage","item"))
             if cache.exists(db, table)
         )
+        if "coverage" not in last and isinstance(last.get("metrics"), dict):
+            last["coverage"] = snapshot_coverage(last["metrics"])
         return dict(last, branch=branch, checkout=checkout.commit, payload_bytes=size)
 
 

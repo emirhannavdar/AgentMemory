@@ -92,6 +92,7 @@ def _package_rollups(graph: dict) -> dict[str, dict]:
             "isolated_modules": 0,
             "isolation_unknown_modules": 0,
             "truncated_import_modules": 0,
+            "rejected_import_modules": 0,
             "unresolved_imports": 0,
         }
         for pkg in graph["packages"]
@@ -105,6 +106,8 @@ def _package_rollups(graph: dict) -> dict[str, dict]:
             slot["isolation_unknown_modules"] += 1
         if mod.get("truncated_imports") or mod.get("truncated_relative_imports"):
             slot["truncated_import_modules"] += 1
+        if mod.get("rejected_imports") or mod.get("rejected_relative_imports"):
+            slot["rejected_import_modules"] += 1
     for edge in graph["module_edges"]:
         rollups[edge["package"]]["module_edges"] += 1
     for item in graph["unresolved"]:
@@ -187,6 +190,10 @@ def _module_item(mod: dict) -> dict:
         item["truncated_imports"] = mod["truncated_imports"]
     if mod.get("truncated_relative_imports"):
         item["truncated_relative_imports"] = mod["truncated_relative_imports"]
+    if mod.get("rejected_imports"):
+        item["rejected_imports"] = mod["rejected_imports"]
+    if mod.get("rejected_relative_imports"):
+        item["rejected_relative_imports"] = mod["rejected_relative_imports"]
     return item
 
 
@@ -281,6 +288,8 @@ def build_report(
                 cycle_reasons.add("package_overview")
             if any("import_limit" in s["reasons"] for s in mod_stats_by_pkg.values()):
                 cycle_reasons.add("import_limit")
+            if any("rejected_import" in s["reasons"] for s in mod_stats_by_pkg.values()):
+                cycle_reasons.add("rejected_import")
         else:
             cycles = list(graph["cycles"])
             entries = list(graph["entry_points"])
@@ -322,7 +331,7 @@ def build_report(
             "Large multi-package graph summarized at package level. Filter with package to inspect modules.",
         )
     if sorted_reasons:
-        if "import_limit" in sorted_reasons:
+        if "import_limit" in sorted_reasons or "rejected_import" in sorted_reasons:
             notes.append(
                 "Cycle analysis is incomplete ("
                 + ", ".join(sorted_reasons)
@@ -338,6 +347,9 @@ def build_report(
     truncated_selected = [
         m for m in modules if m.get("truncated_imports") or m.get("truncated_relative_imports")
     ]
+    rejected_selected = [
+        m for m in modules if m.get("rejected_imports") or m.get("rejected_relative_imports")
+    ]
     result = dict(base)
     if truncated_selected:
         gaps = list(result.get("gaps", []))
@@ -351,6 +363,22 @@ def build_report(
         gap_msg = (
             f"Import parser limit omitted {' and '.join(parts)} Python imports across "
             f"{len(truncated_selected)} module(s); dependency and cycle analysis is incomplete."
+        )
+        if gap_msg not in gaps:
+            gaps.append(gap_msg)
+        result["gaps"] = gaps
+    if rejected_selected:
+        gaps = list(result.get("gaps", []))
+        total_rej_abs = sum(m.get("rejected_imports", 0) for m in rejected_selected)
+        total_rej_rel = sum(m.get("rejected_relative_imports", 0) for m in rejected_selected)
+        parts = []
+        if total_rej_abs:
+            parts.append(f"{total_rej_abs} absolute")
+        if total_rej_rel:
+            parts.append(f"{total_rej_rel} relative")
+        gap_msg = (
+            f"Unsupported or rejected Python imports omitted {' and '.join(parts)} imports across "
+            f"{len(rejected_selected)} module(s); dependency and cycle analysis is incomplete."
         )
         if gap_msg not in gaps:
             gaps.append(gap_msg)
@@ -389,6 +417,12 @@ def build_report(
         result["summary"]["truncated_imports"] = sum(m.get("truncated_imports", 0) for m in truncated_selected)
         result["summary"]["truncated_relative_imports"] = sum(
             m.get("truncated_relative_imports", 0) for m in truncated_selected
+        )
+    if rejected_selected:
+        result["summary"]["rejected_import_modules"] = len(rejected_selected)
+        result["summary"]["rejected_imports"] = sum(m.get("rejected_imports", 0) for m in rejected_selected)
+        result["summary"]["rejected_relative_imports"] = sum(
+            m.get("rejected_relative_imports", 0) for m in rejected_selected
         )
     if notes:
         result["notes"] = notes

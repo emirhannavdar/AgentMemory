@@ -86,6 +86,24 @@ def records_for(reader, db, project, listing, prefix, exclude, shallow, token):
     return records
 
 
+def snapshot_coverage(metrics):
+    """Extract persistent snapshot coverage counts distinct from per-run execution metrics."""
+    metrics = metrics if isinstance(metrics, dict) else {}
+    fully = int(metrics.get("fully_inspected") or 0)
+    partial = int(metrics.get("partially_inspected") or 0)
+    inspected = int(metrics.get("inspected") or (fully + partial))
+    if not fully and not partial and inspected:
+        fully = inspected
+    return {
+        "inspected": inspected,
+        "fully_inspected": fully,
+        "partially_inspected": partial,
+        "skipped": int(metrics.get("skipped") or 0),
+        "skip_breakdown": dict(metrics.get("skip_breakdown") or {}),
+        "partial_breakdown": dict(metrics.get("partial_breakdown") or {}),
+    }
+
+
 def source_facts(reader, db, project, tree, records, token):
     jobs = list(tree.items())
     for entry in records.values():
@@ -142,11 +160,16 @@ def source_facts(reader, db, project, tree, records, token):
             fully_inspected += 1
         elif "sha256" in fact:
             partially_inspected += 1
-            reason = (
-                "import_limit"
-                if (fact.get("truncated_imports") or fact.get("truncated_relative_imports"))
-                else "other"
-            )
+            has_truncated = bool(fact.get("truncated_imports") or fact.get("truncated_relative_imports"))
+            has_rejected = bool(fact.get("rejected_imports") or fact.get("rejected_relative_imports"))
+            if has_truncated and has_rejected:
+                reason = "import_limit_and_rejected"
+            elif has_truncated:
+                reason = "import_limit"
+            elif has_rejected:
+                reason = "rejected_import"
+            else:
+                reason = "other"
             partial_breakdown[reason] = partial_breakdown.get(reason, 0) + 1
         else:
             unparsed_skipped += 1
@@ -181,7 +204,8 @@ def scan(memory, *, cancel=None, **kwargs):
 
         if signature == last.get("signature"):
             validate()
-            return dict(last, cached=True, metrics=reader.metrics, branch=branch)
+            stored_coverage = last.get("coverage") or snapshot_coverage(last.get("metrics"))
+            return dict(last, cached=True, metrics=reader.metrics, coverage=stored_coverage, branch=branch)
         prefix, exclude = config["prefix"], config["exclude"]
         records = records_for(reader, db, project, listing, prefix, exclude, shallow, token)
         tree = reader.tree(head, prefix, config["quick"])
@@ -235,6 +259,7 @@ def scan(memory, *, cancel=None, **kwargs):
             count=len(rows),
             cached=False,
             metrics=reader.metrics,
+            coverage=snapshot_coverage(reader.metrics),
             state="partial" if reader.gaps else "current",
         )
         validate()

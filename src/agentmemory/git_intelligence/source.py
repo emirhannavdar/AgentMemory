@@ -33,7 +33,10 @@ IDENT = re.compile(r"[\w.:/@-]{1,96}")
 MAX_FACT_BYTES = 16384
 MAX_PYTHON_IMPORTS = 60
 MAX_PYTHON_RELATIVE_IMPORTS = 60
-_FACT_METADATA_RESERVE = 240
+MAX_PYTHON_IDENT_CHARS = 64
+MAX_PYTHON_MODULE_CHARS = 320
+MAX_PYTHON_MODULE_PARTS = 32
+_FACT_METADATA_RESERVE = 360
 
 
 def names(values):
@@ -50,8 +53,37 @@ def names(values):
     )
 
 
+def _valid_python_ident(value):
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= MAX_PYTHON_IDENT_CHARS
+        and value.isidentifier()
+        and bool(safe(value, MAX_PYTHON_IDENT_CHARS))
+    )
+
+
+def _valid_python_module(value):
+    if not isinstance(value, str) or not 0 < len(value) <= MAX_PYTHON_MODULE_CHARS:
+        return False
+    parts = value.split(".")
+    if not 1 <= len(parts) <= MAX_PYTHON_MODULE_PARTS:
+        return False
+    if not all(_valid_python_ident(part) for part in parts):
+        return False
+    return bool(safe(value, MAX_PYTHON_MODULE_CHARS))
+
+
 def runtime(value):
     return value if isinstance(value, str) and re.fullmatch(r"[0-9vXx., ~^<>=!|*-]{1,64}", value) else ""
+
+
+def _import_count_phrase(absolute_count, relative_count):
+    parts = []
+    if absolute_count:
+        parts.append(f"{absolute_count} absolute")
+    if relative_count:
+        parts.append(f"{relative_count} relative")
+    return " and ".join(parts)
 
 
 def python_source(text):
@@ -71,13 +103,22 @@ def python_source(text):
                     relative.add((node.level, node.module or "", alias.name, alias.asname or ""))
             elif node.module:
                 imports.add(node.module)
-    all_imports = names(imports)
+    all_imports = []
+    rejected_imports = 0
+    for item in sorted(imports):
+        if _valid_python_module(item):
+            all_imports.append(item)
+        else:
+            rejected_imports += 1
+
     valid_relative = []
+    rejected_relative = 0
     for level, module, name, alias in sorted(relative):
-        if (module and not names([module])) or (name != "*" and not names([name])):
+        if (module and not _valid_python_module(module)) or (name != "*" and not _valid_python_ident(name)):
+            rejected_relative += 1
             continue
         evidence = dict(level=level, module=module, name=name)
-        if alias and names([alias]):
+        if alias and _valid_python_ident(alias):
             evidence["alias"] = alias
         valid_relative.append(evidence)
 
@@ -116,13 +157,27 @@ def python_source(text):
         facts["truncated_imports"] = truncated_imports
     if truncated_relative:
         facts["truncated_relative_imports"] = truncated_relative
-    if truncated_imports or truncated_relative:
-        parts = []
-        if truncated_imports:
-            parts.append(f"{truncated_imports} absolute")
-        if truncated_relative:
-            parts.append(f"{truncated_relative} relative")
-        facts["limitation"] = f"Import limit reached: omitted {' and '.join(parts)} Python imports."
+    if rejected_imports:
+        facts["rejected_imports"] = rejected_imports
+    if rejected_relative:
+        facts["rejected_relative_imports"] = rejected_relative
+    has_truncated = bool(truncated_imports or truncated_relative)
+    has_rejected = bool(rejected_imports or rejected_relative)
+    if has_truncated and has_rejected:
+        trunc_phrase = _import_count_phrase(truncated_imports, truncated_relative)
+        rej_phrase = _import_count_phrase(rejected_imports, rejected_relative)
+        facts["limitation"] = (
+            f"Incomplete Python imports: omitted {trunc_phrase} (limit) and "
+            f"{rej_phrase} (unsupported or rejected) Python imports."
+        )
+    elif has_truncated:
+        facts["limitation"] = (
+            f"Import limit reached: omitted {_import_count_phrase(truncated_imports, truncated_relative)} Python imports."
+        )
+    elif has_rejected:
+        facts["limitation"] = (
+            f"Unsupported or rejected Python imports: omitted {_import_count_phrase(rejected_imports, rejected_relative)} Python imports."
+        )
     return facts
 
 
