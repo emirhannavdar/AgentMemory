@@ -90,6 +90,23 @@ def fit(data, budget):
         report["gaps"] = ["Limited coverage. Inspect the local scan."]
         report.pop("scope", None)
         report.pop("inventory", None)
+    if rows:
+        first_delta = costs[0] + 4 + len(str(len(rows) - 1)) - len(str(len(rows)))
+        if size(report) + first_delta > budget:
+            report.pop("scope", None)
+        if (
+            size(report) + first_delta > budget
+            and isinstance(report.get("diff_coverage"), dict)
+            and report["diff_coverage"].get("complete") is True
+        ):
+            report.pop("diff_coverage", None)
+        if size(report) + first_delta > budget and isinstance(report.get("diff"), dict):
+            compact_diff = dict(report["diff"])
+            for redundant in ("changed_files", "total_changed", "eligible_changes", "inspected_changes"):
+                compact_diff.pop(redundant, None)
+            if compact_diff.get("manifest_analysis") == "complete":
+                compact_diff.pop("manifest_analysis", None)
+            report["diff"] = compact_diff
     current_size = size(report)
     for item, cost in zip(rows, costs):
         # Exact growth of the pretty-printed report if this record is kept,
