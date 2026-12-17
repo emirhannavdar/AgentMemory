@@ -4,9 +4,48 @@ from collections import defaultdict
 
 from .history import history
 
+# Repository-wide source/inventory gaps that cannot alter a specific file's commit history.
+NON_HISTORY_GAPS = frozenset(
+    {
+        "Binary file",
+        "Excluded or unsafe paths",
+        "Encoding or line limit",
+        "Unsupported or malformed source",
+        "Missing or oversized blobs",
+        "Blob unavailable",
+    }
+)
+FILE_UNREADABLE_LIMITATIONS = frozenset(
+    {
+        "Binary file",
+        "Encoding or line limit",
+        "Blob unavailable",
+    }
+)
+
+
+def _is_non_history_gap(gap: str) -> bool:
+    return gap in NON_HISTORY_GAPS or gap.startswith("Import limit reached:")
+
+
+def _file_inventory_gap(rows, path: str) -> str:
+    for row in rows:
+        if row.get("freshness") == "current" and row.get("path") == path:
+            limitation = row.get("limitation", "")
+            if limitation in FILE_UNREADABLE_LIMITATIONS:
+                return limitation
+    return ""
+
 
 def unavailable(path, reason):
-    return dict(kind="risk", path=path, basis="inferred", level="unknown", reason=reason)
+    return dict(
+        kind="risk",
+        path=path,
+        basis="inferred",
+        level="unknown",
+        coverage="incomplete",
+        reason=reason,
+    )
 
 
 def _changes(rows, path, chain):
@@ -29,18 +68,41 @@ def _changes(rows, path, chain):
     return changes
 
 
-def _coverage(report, chain, changes):
-    if report["state"] != "current":
-        return "Scan coverage is incomplete."
+def _coverage(report, chain, changes, rows, path):
+    state = report.get("state")
+    gaps = list(report.get("gaps") or [])
+    unrelated_gaps: list[str] = []
+
+    if state == "partial":
+        if not gaps:
+            return "Scan coverage is incomplete.", "incomplete", ""
+        blocking = [gap for gap in gaps if not _is_non_history_gap(gap)]
+        if blocking:
+            return "Scan coverage is incomplete (" + ", ".join(blocking) + ").", "incomplete", ""
+        file_gap = _file_inventory_gap(rows, path)
+        if file_gap:
+            return "File coverage is incomplete (" + file_gap + ").", "incomplete", ""
+        unrelated_gaps = gaps
+    elif state != "current":
+        return "Scan coverage is incomplete.", "incomplete", ""
+
     if report["scope"]["quick"] or report["scope"]["narrowed"]:
-        return "Run a full, unfiltered scan."
+        return "Run a full, unfiltered scan.", "incomplete", ""
     if not chain["complete"]:
-        return "History incomplete (" + chain["stop"] + ")."
+        return "History incomplete (" + chain["stop"] + ").", "incomplete", ""
     if chain.get("created") not in changes:
-        return "Creation evidence unavailable."
+        return "Creation evidence unavailable.", "incomplete", ""
     if len(changes) < 2:
-        return "Fewer than two observed commits."
-    return ""
+        return "Fewer than two observed commits.", "incomplete", ""
+
+    if unrelated_gaps:
+        reason = (
+            "Complete file history verified despite unrelated repository gaps ("
+            + ", ".join(unrelated_gaps)
+            + ")."
+        )
+        return "", "file_complete", reason
+    return "", "complete", ""
 
 
 def assess(report, rows, chains, aliases, decisions, errors):
@@ -80,7 +142,7 @@ def assess(report, rows, chains, aliases, decisions, errors):
         if len(changes) >= 10:
             signals.append("Frequent changes")
 
-        gap = _coverage(report, chain, changes)
+        gap, coverage, coverage_reason = _coverage(report, chain, changes, rows, path)
         if gap:
             level = "unknown"
         elif stale or len(signals) >= 2:
@@ -90,12 +152,15 @@ def assess(report, rows, chains, aliases, decisions, errors):
         else:
             level = "low"
 
-        yield dict(
-            kind="risk", path=path, basis="inferred", level=level,
+        item = dict(
+            kind="risk", path=path, basis="inferred", level=level, coverage=coverage,
             changes=len(changes), fixes=len(fixes), reversals=len(reversals),
             decisions=len(links), errors=len(failures),
             reason=". ".join(filter(None, [gap.rstrip("."), *signals])) or "No elevated signals in scope",
         )
+        if coverage_reason:
+            item["coverage_reason"] = coverage_reason
+        yield item
 
     # Include citations across exact renames, excluding earlier uses of the same name.
     relevant = [row for row in rows if (row.get("path"), row.get("commit")) in observed]

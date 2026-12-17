@@ -40,6 +40,7 @@ function analysisRows(host, result, inspect, filter="") {
       entry.append(element("small",[heading,row.status?.replaceAll("_"," ") || row.basis,row.commit?.slice(0,10)].filter(Boolean).join(" / "),"meta"),
         element("h3",name));
       const facts = [row.body,row.solution,row.reason,...(row.review_reasons || [])];
+      if (row.kind==="risk" && row.coverage_reason) facts.push(row.coverage_reason);
       if (row.kind==="risk" && row.changes!==undefined) facts.push(riskCounts(row));
       if (row.kind!=="risk" && row.path && row.path !== name) facts.push(row.path);
       if (row.kind==="rename") facts.push("Previously "+row.previous_path);

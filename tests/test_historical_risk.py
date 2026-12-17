@@ -293,3 +293,110 @@ def test_cli_risk_byte_budget_matches_mcp_and_preserves_unknown(project, tmp_pat
         )
         assert bad_res.exit_code != 0
         assert not untouched_db.exists()
+
+
+def test_file_level_risk_coverage_ignores_unrelated_binary_and_preserves_file_gaps(
+    project, tmp_path, monkeypatch
+):
+    import asyncio
+    import sys
+    from mcp import Client, StdioServerParameters
+    from test_git_discovery import git
+
+    from agentmemory._mcp.launch import server_args
+    from agentmemory.dashboard.discovery import Discovery
+
+    root = project.directory
+    # Commit 1: unrelated binary image triggers state="partial" with gaps=["Binary file"].
+    (root / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00binary")
+    commit(root, "Add binary asset")
+
+    # Commits 2-3: clean source file with complete linear history back to creation.
+    (root / "service.py").write_text("VALUE = 1\n", encoding="utf-8")
+    commit(root, "feat: add service")
+    (root / "service.py").write_text("VALUE = 2\n", encoding="utf-8")
+    commit(root, "refactor: update service")
+
+    # Exact rename chain alongside the unrelated binary asset.
+    (root / "service.py").rename(root / "catalog.py")
+    commit(root, "refactor: rename service to catalog")
+
+    scanned = scan(project)
+    assert scanned["state"] == "partial"
+    assert scanned["gaps"] == ["Binary file"]
+
+    # Complete file history yields real heuristic rating ("low") with file_complete coverage.
+    report = analyze(project, "risk", files=["catalog.py", "logo.png"])
+    by_path = ratings(report)
+    assert by_path["catalog.py"]["level"] == "low"
+    assert by_path["catalog.py"]["coverage"] == "file_complete"
+    assert "Binary file" in by_path["catalog.py"]["coverage_reason"]
+    assert by_path["catalog.py"]["changes"] == 3
+    # The binary file itself still stays unknown.
+    assert by_path["logo.png"]["level"] == "unknown"
+    assert by_path["logo.png"]["coverage"] == "incomplete"
+
+    # CLI, MCP, and Dashboard Discovery API all return consistent file_complete ratings.
+    monkeypatch.chdir(root)
+    cli_res = CliRunner().invoke(
+        app,
+        ["git", "risk", "--file", "catalog.py", "--db", str(project.database), "--json"],
+    )
+    assert cli_res.exit_code == 0, cli_res.output
+    cli_rating = ratings(json.loads(cli_res.stdout))["catalog.py"]
+    assert cli_rating["level"] == "low" and cli_rating["coverage"] == "file_complete"
+
+    dash_res = Discovery(project).handle("/api/git/analysis", {"mode": "risk", "files": ["catalog.py"], "depth": 1})
+    assert ratings(dash_res)["catalog.py"]["level"] == "low"
+    assert ratings(dash_res)["catalog.py"]["coverage"] == "file_complete"
+
+    async def call_mcp():
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=server_args(root, project.database),
+            cwd=tmp_path,
+            env={"AGENTMEMORY_USAGE": "0"},
+        )
+        async with Client(params, read_timeout_seconds=20) as client:
+            return await client.call_tool("git_preflight", {"files": ["catalog.py"], "include_risk": True})
+
+    mcp_reply = asyncio.run(call_mcp())
+    assert not mcp_reply.is_error
+    mcp_rating = ratings(mcp_reply.structured_content)["catalog.py"]
+    assert mcp_rating["level"] == "low" and mcp_rating["coverage"] == "file_complete"
+
+    # Quick/narrowed scans still force unknown.
+    scan(project, prefix="sub")
+    assert ratings(analyze(project, "risk", files=["catalog.py"]))["catalog.py"]["level"] == "unknown"
+
+    # Shallow clone forces unknown when history ends at shallow root.
+    shallow_dir = tmp_path / "shallow"
+    git(tmp_path, "clone", "--depth", "2", f"file://{root.as_posix()}", str(shallow_dir))
+    from agentmemory.dashboard.data import Dashboard
+    from agentmemory.project import resolve_git_project
+
+    shallow_proj = Dashboard(shallow_dir, resolve_git_project(shallow_dir), tmp_path / "shallow.db")
+    scan(shallow_proj)
+    shallow_rating = ratings(analyze(shallow_proj, "risk", files=["catalog.py"]))["catalog.py"]
+    assert shallow_rating["level"] == "unknown"
+    assert shallow_rating["coverage"] == "incomplete"
+
+
+def test_history_blocking_gaps_still_force_unknown_risk():
+    from agentmemory.git_intelligence.preflight.risk import assess
+
+    rows = [
+        dict(path="a.py", action="M", commit="1" * 40, kind="change"),
+        dict(path="a.py", action="A", commit="0" * 40, kind="change"),
+    ]
+    chain = dict(complete=True, stop="creation", created="0" * 40, lineage=[])
+
+    for blocking_gap in ("Finding limit", "Shallow history", "Large change truncated", "Excluded changes"):
+        report = {"state": "partial", "gaps": [blocking_gap], "scope": {"quick": False, "narrowed": False}}
+        rated = next(assess(report, rows, {"a.py": chain}, {"a.py": {"a.py"}}, [], []))
+        assert rated["level"] == "unknown" and rated["coverage"] == "incomplete", blocking_gap
+
+    # Unrelated non-history gaps allow complete file history to be rated.
+    ok_report = {"state": "partial", "gaps": ["Binary file", "Import limit reached: omitted 2 absolute Python imports."], "scope": {"quick": False, "narrowed": False}}
+    rated_ok = next(assess(ok_report, rows, {"a.py": chain}, {"a.py": {"a.py"}}, [], []))
+    assert rated_ok["level"] == "low" and rated_ok["coverage"] == "file_complete"
