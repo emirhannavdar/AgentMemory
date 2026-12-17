@@ -1,5 +1,7 @@
 # AgentMemory
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-emirhannavdar-agentmemory-79e0f3b4/badge.svg)](https://www.tensorblock.co/mcp/servers/github-emirhannavdar-agentmemory-79e0f3b4)
+
 [![PyPI stable](https://img.shields.io/badge/PyPI-0.1.0-147d68)](https://pypi.org/project/agentmemory-local/0.1.0/) [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab)](https://pypi.org/project/agentmemory-local/0.1.0/) [![CI](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
 **Help your coding agent check past decisions, historical risk and architecture before editing a file.**
