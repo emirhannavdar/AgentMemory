@@ -37,7 +37,10 @@ def record_call(scope: str, tool: str, sent: int, baseline: int | None) -> None:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not path.exists():
             path.touch(mode=0o600, exist_ok=True)
-        with closing(sqlite3.connect(path, timeout=0.2)) as connection, connection:
+        # Reserve the writer before schema checks so concurrent calls queue at
+        # one bounded lock acquisition, including on first use.
+        with closing(sqlite3.connect(path, timeout=1.0)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS daily_usage (
                     scope TEXT NOT NULL, day TEXT NOT NULL, tool TEXT NOT NULL,

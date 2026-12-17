@@ -1,7 +1,8 @@
 import sqlite3
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from threading import Event
 
 import pytest
 
@@ -51,6 +52,33 @@ def test_usage_retention_and_concurrent_updates(counters):
     assert oldest["day"] == (today - timedelta(days=89)).isoformat()
     with closing(sqlite3.connect(usage.usage_path())) as db:
         assert db.execute("SELECT count(*) FROM daily_usage").fetchone()[0] == 2
+
+
+def test_usage_waits_for_a_short_external_write_lock(counters, monkeypatch):
+    scope = usage.scope_key(*counters)
+    usage.record_call(scope, "memory_get", 40, None)
+    started = Event()
+    connect = sqlite3.connect
+
+    def tracked_connect(path, **kwargs):
+        connection = connect(path, **kwargs)
+        if path == usage.usage_path():
+            connection.set_trace_callback(lambda sql: started.set())
+        return connection
+
+    with closing(connect(usage.usage_path())) as blocker, ThreadPoolExecutor(max_workers=1) as pool:
+        blocker.execute("BEGIN IMMEDIATE")
+        monkeypatch.setattr(sqlite3, "connect", tracked_connect)
+        try:
+            pending = pool.submit(usage.record_call, scope, "memory_get", 21, None)
+            assert started.wait(5)
+            # Hold the writer past the former 200 ms timeout.
+            wait([pending], timeout=0.35)
+        finally:
+            blocker.rollback()
+        pending.result(timeout=5)
+    (row,) = usage.usage_report(*counters)["rows"]
+    assert row["calls"] == 2 and row["sent_bytes"] == 61
 
 
 def test_disabled_or_unavailable_reports_do_not_block_memory(counters, monkeypatch):
