@@ -498,6 +498,7 @@ def read_diff(root: Path, *, target: str, base_ref: str = "") -> dict:
         "reasons": sorted(coverage_reasons),
     }
     if manifest_issues:
+        diff_coverage["manifest_issue_count"] = len(manifest_issues)
         diff_coverage["manifest_issues"] = manifest_issues
 
     return {

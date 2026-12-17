@@ -27,7 +27,16 @@ def validate(files, depth, package):
 
 
 def analyze(
-    memory, mode, *, files=None, package="", depth=1, decision_id=None, commit=None, budget=None
+    memory,
+    mode,
+    *,
+    files=None,
+    package="",
+    depth=1,
+    decision_id=None,
+    commit=None,
+    budget=None,
+    snapshot=None,
 ):
     files = [] if files is None else files
     validate(files, depth, package)
@@ -45,7 +54,7 @@ def analyze(
     if decision_id is not None and (type(decision_id) is not int or not 0 < decision_id < 2**63):
         raise ScanError("Invalid decision ID.")
     paths = set(files)
-    data = report(memory, agents=True)
+    data = snapshot if snapshot is not None else report(memory, agents=True)
     result = {k: data[k] for k in ("state", "head", "message", "gaps", "commits") if k in data}
     result.update(
         items=[],
@@ -157,6 +166,6 @@ def analyze(
             if not risk:
                 items.extend(history(rows, paths))
             annotate(items)
-    if context(memory)[0] != checkout:
+    if context(memory)[:2] != (checkout, slot):
         raise ScanError("Checkout changed. Retry.")
     return fit(result, budget)

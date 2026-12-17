@@ -624,3 +624,314 @@ def test_reverted_blob_confidence_separation_empty_boilerplate_and_working_tree_
     assert wt["diff_coverage"]["complete"] is False
     assert "working_tree_filter_unverified" in wt["diff_coverage"]["reasons"]
     assert "working_tree_eol_normalization" in wt["diff_coverage"]["reasons"]
+
+
+def test_diff_preflight_manifest_issues_never_exceed_mcp_byte_budgets(project, tmp_path):
+    from agentmemory._mcp.context_budget import BudgetMeasurement, measurement
+    from agentmemory.mcp_server import build_server
+
+    root = project.directory
+    # Create 20 synthetic package manifests + one valid manifest with a removed dependency + Unicode path.
+    for i in range(20):
+        pkg_dir = root / "apps" / str(i)
+        pkg_dir.mkdir(parents=True)
+        (pkg_dir / "pyproject.toml").write_text(
+            f'[project]\nname="app-{i}"\ndependencies=[]\n', encoding="utf-8"
+        )
+    uni_dir = root / "paket_öçşğüı_日本語"
+    uni_dir.mkdir(parents=True)
+    (uni_dir / "pyproject.toml").write_text(
+        '[project]\nname="uni"\ndependencies=["redis>=5"]\n', encoding="utf-8"
+    )
+    commit(root, "feat: seed 20 manifests plus unicode manifest")
+
+    (uni_dir / "pyproject.toml").write_text('[project]\nname="uni"\ndependencies=[]\n', encoding="utf-8")
+    commit(root, "chore: remove redis from unicode manifest")
+    scan(project)
+
+    server = build_server(root, project.database, diagnostic=True)
+
+    async def invoke_diff(budget):
+        res = await server.call_tool("git_diff_preflight", {"target": "staged", "byte_budget": budget})
+        assert not res.is_error, res
+        text_bytes = sum(len(b.text.encode("utf-8")) for b in res.content if b.type == "text")
+        return res.structured_content, text_bytes
+
+    # Exercise 1, 2, 5, and 20 malformed TOML manifests across all target budgets.
+    from agentmemory.git_intelligence.preflight.ranking import fit
+
+    for count in (1, 2, 5, 20):
+        git(root, "reset", "--quiet", "HEAD")
+        git(root, "checkout", "--", "apps")
+        for i in range(count):
+            (root / "apps" / str(i) / "pyproject.toml").write_text(
+                f"[project\n# broken-{i}\n", encoding="utf-8"
+            )
+        git(root, "add", "apps")
+
+        # Measure unbudgeted report once per count, then verify exact fit() packing and real MCP call_tool text.
+        unbudgeted = analyze_diff(project, target="staged", budget=None)
+        sample_full = BudgetMeasurement()
+        tok_full = measurement.set(sample_full)
+        try:
+            fit(unbudgeted, 32768)
+        finally:
+            measurement.reset(tok_full)
+        baseline = sample_full.before_bytes
+        assert baseline is not None and baseline > 0
+
+        for budget in (1024, 1025, 2048, 4096, 8192, 32768):
+            sample_b = BudgetMeasurement()
+            tok_b = measurement.set(sample_b)
+            try:
+                packed = fit(unbudgeted, budget)
+                packed_repeat = fit(unbudgeted, budget)
+            finally:
+                measurement.reset(tok_b)
+            assert packed == packed_repeat  # deterministic
+            assert sample_b.before_bytes == baseline  # exact usage baseline preserved
+            encoded = json.dumps(packed, ensure_ascii=False, indent=2).encode("utf-8")
+            assert len(encoded) <= budget, f"fit() count={count} budget={budget} actual={len(encoded)}"
+
+        # Verify actual MCP call_tool wire text on key budgets (1024, 2048, 8192) for every count.
+        for budget in (1024, 2048, 8192):
+            payload, wire_bytes = asyncio.run(invoke_diff(budget))
+            assert wire_bytes <= budget, f"MCP count={count} budget={budget} actual={wire_bytes}"
+            assert payload["diff_coverage"]["complete"] is False
+            assert payload["diff_coverage"]["manifest_analysis"] == "unavailable"
+            assert "invalid_toml" in payload["diff_coverage"]["reasons"]
+            if count in (5, 20) and budget in (1024, 2048):
+                dc = payload["diff_coverage"]
+                assert dc["manifest_issue_count"] == count
+                kept_issues = len(dc.get("manifest_issues", []))
+                if kept_issues < count:
+                    assert dc["omitted_manifest_issues"] == count - kept_issues
+                if count == 20 or budget == 1024:
+                    assert dc["omitted_manifest_issues"] > 0
+
+    # Mixed valid (reintroducing redis in Unicode path) + 5 invalid manifests:
+    # 1,024-byte response MUST fit <= 1,024 bytes, keep incomplete status, and retain reintroduced_change.
+    git(root, "reset", "--quiet", "HEAD")
+    git(root, "checkout", "--", "apps")
+    for i in range(5):
+        (root / "apps" / str(i) / "pyproject.toml").write_text("[project\n", encoding="utf-8")
+    (uni_dir / "pyproject.toml").write_text(
+        '[project]\nname="uni"\ndependencies=["redis>=6"]\n', encoding="utf-8"
+    )
+    git(root, "add", "apps", "paket_öçşğüı_日本語/pyproject.toml")
+
+    mixed_payload, mixed_wire = asyncio.run(invoke_diff(1024))
+    assert mixed_wire <= 1024
+    assert mixed_payload["diff_coverage"]["complete"] is False
+    assert mixed_payload["diff_coverage"]["manifest_analysis"] == "partial"
+    assert mixed_payload["items"] and mixed_payload["items"][0]["kind"] == "reintroduced_change"
+
+    # Real stdio MCP check on 20 invalid manifests at 1,024 and 2,048 bytes.
+    git(root, "reset", "--quiet", "HEAD")
+    git(root, "checkout", "--", "paket_öçşğüı_日本語/pyproject.toml")
+    for i in range(20):
+        (root / "apps" / str(i) / "pyproject.toml").write_text("[project\n", encoding="utf-8")
+    git(root, "add", "apps")
+
+    async def check_stdio_20_invalid():
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=server_args(root, project.database),
+            cwd=tmp_path,
+            env={"AGENTMEMORY_USAGE": "0"},
+        )
+        async with Client(params, read_timeout_seconds=20) as client:
+            r1024 = await client.call_tool("git_diff_preflight", {"target": "staged", "byte_budget": 1024})
+            r2048 = await client.call_tool("git_diff_preflight", {"target": "staged", "byte_budget": 2048})
+            return r1024, r2048
+
+    s1024, s2048 = asyncio.run(check_stdio_20_invalid())
+    assert not s1024.is_error and not s2048.is_error
+    assert len(s1024.content[0].text.encode("utf-8")) <= 1024
+    assert len(s2048.content[0].text.encode("utf-8")) <= 2048
+    assert s1024.structured_content["diff_coverage"]["complete"] is False
+    assert s1024.structured_content["diff_coverage"]["manifest_issue_count"] == 20
+
+
+def test_all_budgeted_mcp_tools_obey_byte_budget_invariant(project):
+    from agentmemory.mcp_server import build_server
+
+    root = project.directory
+    (root / "pyproject.toml").write_text('[project]\nname="inv"\ndependencies=["redis>=5"]\n', encoding="utf-8")
+    (root / "a.py").write_text("import b\n" + "\n".join(f"import ext_{i:02d}" for i in range(62)) + "\n", encoding="utf-8")
+    (root / "b.py").write_text("import a\n", encoding="utf-8")
+    (root / "secret_token.txt").write_text("x\n", encoding="utf-8")
+    commit(root, "feat: invariant baseline")
+    (root / "pyproject.toml").write_text('[project]\nname="inv"\ndependencies=[]\n', encoding="utf-8")
+    commit(root, "chore: remove redis")
+    scan(project)
+
+    project.write("add", dict(title="Use SQLite locally", body="SQLite keeps project memory offline." * 8, evidence_paths=["a.py"]))
+    state = project.read()
+    dec_id = int(state["decisions"][0]["id"])
+
+    # Stage an excluded file + invalid manifest for diff_preflight coverage stress.
+    (root / "secret_token.txt").write_text("changed\n", encoding="utf-8")
+    (root / "pyproject.toml").write_text("[project\n", encoding="utf-8")
+    git(root, "add", "secret_token.txt", "pyproject.toml")
+
+    server = build_server(root, project.database, diagnostic=True)
+
+    async def verify_all():
+        cp = await server.call_tool(
+            "session_checkpoint",
+            {
+                "request": {
+                    "request_key": "inv-cp",
+                    "objective": "Verify byte budgets across every MCP tool",
+                    "completed": ["Scanned repository"],
+                    "remaining": ["Validate budgets"],
+                    "decision_ids": [dec_id],
+                }
+            },
+        )
+        assert not cp.is_error
+        cp_id = cp.structured_content["checkpoint_id"]
+
+        for budget in (1024, 2048, 8192):
+            calls = [
+                ("memory_search", {"request": {"query": "SQLite", "limit": 5, "byte_budget": budget}}),
+                ("session_resume", {"request": {"checkpoint_id": cp_id, "include_changes": True, "byte_budget": budget}}),
+                ("git_overview", {"byte_budget": budget}),
+                ("git_findings", {"kind": "dependency", "byte_budget": budget}),
+                ("git_explain", {"file": "a.py", "byte_budget": budget}),
+                ("git_preflight", {"files": ["a.py", "b.py"], "include_risk": False, "byte_budget": budget}),
+                ("git_preflight", {"files": ["a.py", "b.py"], "include_risk": True, "byte_budget": budget}),
+                ("git_onboarding", {"byte_budget": budget}),
+                ("git_architecture", {"byte_budget": budget}),
+                ("git_diff_preflight", {"target": "staged", "byte_budget": budget}),
+            ]
+            for tool_name, args in calls:
+                res = await server.call_tool(tool_name, args)
+                assert not res.is_error, f"{tool_name} failed: {res}"
+                actual = sum(len(b.text.encode("utf-8")) for b in res.content if b.type == "text")
+                assert actual <= budget, f"{tool_name} exceeded budget {budget}: actual={actual}"
+
+    asyncio.run(verify_all())
+
+
+def test_diff_preflight_enforces_coherent_snapshot_identity_across_mutations(project, monkeypatch):
+    from agentmemory.git_intelligence.preflight import diff_service
+
+    root = project.directory
+    (root / "pyproject.toml").write_text('[project]\nname="snap"\ndependencies=["redis>=5"]\n', encoding="utf-8")
+    (root / "mod.py").write_text("X = 1\n", encoding="utf-8")
+    commit(root, "feat: snap baseline")
+    (root / "pyproject.toml").write_text('[project]\nname="snap"\ndependencies=[]\n', encoding="utf-8")
+    commit(root, "chore: remove redis")
+    scan(project)
+
+    # Stage a stable change.
+    (root / "mod.py").write_text("X = 2\n", encoding="utf-8")
+    git(root, "add", "mod.py")
+
+    # 1. Stable snapshot succeeds and reads saved_report only ONCE (no split-brain dual read).
+    real_saved_report = diff_service.saved_report
+    report_calls = {"count": 0}
+
+    def counted_report(*args, **kwargs):
+        report_calls["count"] += 1
+        return real_saved_report(*args, **kwargs)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(diff_service, "saved_report", counted_report)
+        stable = analyze_diff(project, target="staged")
+    assert stable["state"] == "current"
+    assert report_calls["count"] == 1
+
+    # 2. HEAD changes during read_diff -> rejected with ScanError.
+    real_read_diff = diff_service.read_diff
+
+    def mutate_head_during_diff(*args, **kwargs):
+        out = real_read_diff(*args, **kwargs)
+        (root / "concurrent.py").write_text("C = 1\n", encoding="utf-8")
+        git(root, "add", "concurrent.py")
+        commit(root, "feat: concurrent commit during read_diff")
+        return out
+
+    with monkeypatch.context() as mp:
+        mp.setattr(diff_service, "read_diff", mutate_head_during_diff)
+        try:
+            analyze_diff(project, target="staged")
+            assert False, "Expected ScanError when HEAD changed during read_diff"
+        except ScanError as err:
+            assert "Checkout changed" in str(err)
+
+    scan(project)
+    (root / "mod.py").write_text("X = 3\n", encoding="utf-8")
+    git(root, "add", "mod.py")
+
+    # 3. Same HEAD but saved scan replaced with different scan config (signature changes) during analyze().
+    real_analyze = diff_service.analyze
+
+    def replace_scan_same_head(*args, **kwargs):
+        res = real_analyze(*args, **kwargs)
+        scan(project, limit=50)  # Different config -> new signature under identical HEAD!
+        return res
+
+    with monkeypatch.context() as mp:
+        mp.setattr(diff_service, "analyze", replace_scan_same_head)
+        try:
+            analyze_diff(project, target="staged")
+            assert False, "Expected ScanError when saved scan signature changed under same HEAD"
+        except ScanError as err:
+            assert "Saved scan changed" in str(err)
+
+    # 4. Lineage / snapshot replaced right before lineage lookup -> detected by signature verification.
+    scan(project, limit=200)
+    real_lineage_paths = diff_service._lineage_paths_for
+
+    def mutate_before_lineage(mem, slot, paths, *, expected_signature):
+        scan(project, limit=25)
+        return real_lineage_paths(mem, slot, paths, expected_signature=expected_signature)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(diff_service, "_lineage_paths_for", mutate_before_lineage)
+        try:
+            analyze_diff(project, target="staged")
+            assert False, "Expected ScanError when saved snapshot was replaced before lineage lookup"
+        except ScanError as err:
+            assert "Saved scan changed" in str(err)
+
+    # 5. Worktree / slot identity changes during analysis -> rejected with ScanError.
+    scan(project, limit=200)
+    real_context = diff_service.context
+    ctx_calls = {"n": 0}
+
+    def drift_slot(mem):
+        ctx_calls["n"] += 1
+        checkout, slot, branch = real_context(mem)
+        if ctx_calls["n"] >= 2:
+            return checkout, "different-worktree-slot", branch
+        return checkout, slot, branch
+
+    with monkeypatch.context() as mp:
+        mp.setattr(diff_service, "context", drift_slot)
+        try:
+            analyze_diff(project, target="staged")
+            assert False, "Expected ScanError when worktree slot identity changed"
+        except ScanError as err:
+            assert "Checkout changed" in str(err)
+
+    # 6. Empty diff path during checkout change -> rejected with ScanError (never returns stale/mixed HEAD).
+    git(root, "reset", "--quiet", "HEAD", "mod.py")
+    git(root, "checkout", "--", "mod.py")
+
+    def mutate_head_after_empty_saved(*args, **kwargs):
+        data = real_saved_report(*args, **kwargs)
+        (root / "empty_race.py").write_text("E = 1\n", encoding="utf-8")
+        commit(root, "feat: commit during empty diff preflight")
+        return data
+
+    with monkeypatch.context() as mp:
+        mp.setattr(diff_service, "saved_report", mutate_head_after_empty_saved)
+        try:
+            analyze_diff(project, target="staged")
+            assert False, "Expected ScanError when HEAD changed during empty diff preflight"
+        except ScanError as err:
+            assert "Checkout changed" in str(err)

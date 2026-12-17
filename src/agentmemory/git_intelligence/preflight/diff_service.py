@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..._mcp.database import _read_database
 from ...database.store import find_git_project_id
-from .. import lineage
+from .. import cache, lineage
 from ..reader import ScanError
 from ..scan import context
 from ..service import report as saved_report
@@ -14,15 +14,41 @@ from .reintroduced import detect_reintroduced
 from .service import analyze
 
 
-def _lineage_paths_for(memory, slot: str, paths: list[str]) -> dict[str, set[str]]:
-    """Load verified rename lineage paths from saved git_lineage in read-only mode."""
+def _verify_snapshot_identity(memory, checkout, slot: str, expected_signature: str | None) -> None:
+    """Confirm worktree, project binding, HEAD, and saved scan signature are unchanged."""
+    if context(memory)[:2] != (checkout, slot):
+        raise ScanError("Checkout changed during analysis. Retry.")
+    if expected_signature is None:
+        return
+    if not memory.database.exists():
+        raise ScanError("Saved scan changed during analysis. Retry.")
+    with _read_database(memory.database) as db:
+        project = find_git_project_id(db, memory.scope) if db is not None else None
+        current = cache.previous(db, project, slot) if project else {}
+        if current.get("signature") != expected_signature:
+            raise ScanError("Saved scan changed during analysis. Retry.")
+
+
+def _lineage_paths_for(
+    memory,
+    slot: str,
+    paths: list[str],
+    *,
+    expected_signature: str,
+) -> dict[str, set[str]]:
+    """Load verified rename lineage paths belonging to `expected_signature` in one read transaction."""
     result: dict[str, set[str]] = {}
-    if not paths or not memory.database.exists():
+    if not paths:
         return result
+    if not memory.database.exists():
+        raise ScanError("Saved scan changed during analysis. Retry.")
     with _read_database(memory.database) as db:
         project = find_git_project_id(db, memory.scope) if db is not None else None
         if not project:
-            return result
+            raise ScanError("Saved scan changed during analysis. Retry.")
+        before = cache.previous(db, project, slot) or {}
+        if before.get("signature") != expected_signature:
+            raise ScanError("Saved scan changed during analysis. Retry.")
         for path in paths:
             info = lineage.lookup(db, project, slot, path)
             hops = info.get("lineage") or []
@@ -34,7 +60,29 @@ def _lineage_paths_for(memory, slot: str, paths: list[str]) -> dict[str, set[str
                     if hop.get("path"):
                         related.add(hop["path"])
                 result[path] = related
+        after = cache.previous(db, project, slot) or {}
+        if after.get("signature") != expected_signature:
+            raise ScanError("Saved scan changed during analysis. Retry.")
     return result
+
+
+def _validate_saved_against_checkout(saved: dict, checkout) -> str | None:
+    """Ensure the loaded saved report belongs to `checkout.commit` and return its scan signature."""
+    state = saved.get("state")
+    if state in ("current", "partial"):
+        if saved.get("head") != checkout.commit:
+            raise ScanError("Checkout changed during analysis. Retry.")
+        if saved.get("checkout") and saved["checkout"] != checkout.commit:
+            raise ScanError("Checkout changed during analysis. Retry.")
+        signature = saved.get("signature")
+        if not isinstance(signature, str) or not signature:
+            raise ScanError("Saved scan metadata incomplete. Refresh the scan.")
+        return signature
+    if saved.get("checkout") and saved["checkout"] != checkout.commit:
+        raise ScanError("Checkout changed during analysis. Retry.")
+    if state == "unscanned" and saved.get("head") and saved["head"] != checkout.commit:
+        raise ScanError("Checkout changed during analysis. Retry.")
+    return saved.get("signature") if isinstance(saved.get("signature"), str) else None
 
 
 def analyze_diff(
@@ -46,7 +94,7 @@ def analyze_diff(
     include_risk: bool = True,
     budget: int | None = None,
 ) -> dict:
-    """Inspect staged, working-tree, or base-ref changes against saved memory & history."""
+    """Inspect staged, working-tree, or base-ref changes against one validated snapshot."""
     if type(depth) is not int or depth not in (1, 2):
         raise ScanError("Depth must be one or two.")
     if budget is not None and (type(budget) is not int or not 1024 <= budget <= 32768):
@@ -55,7 +103,15 @@ def analyze_diff(
     if not checkout:
         raise ScanError("No commits yet. Create a commit before running diff preflight.")
 
+    # External Git diff runs outside any SQLite transaction; verify checkout immediately after.
     diff_info = read_diff(checkout.root, target=target, base_ref=base_ref)
+    if context(memory)[:2] != (checkout, slot):
+        raise ScanError("Checkout changed while reading diff. Retry.")
+
+    # Load saved scan once and enforce a single validated snapshot identity for the entire request.
+    saved = saved_report(memory, agents=True)
+    expected_signature = _validate_saved_against_checkout(saved, checkout)
+
     entries = diff_info["entries"]
     dep_deltas = diff_info["dependency_deltas"]
     diff_coverage = diff_info["diff_coverage"]
@@ -79,7 +135,7 @@ def analyze_diff(
         diff_summary["manifest_analysis"] = diff_coverage["manifest_analysis"]
 
     if not entries:
-        saved = saved_report(memory, agents=True)
+        _verify_snapshot_identity(memory, checkout, slot, expected_signature)
         excluded = diff_info["excluded_changes"]
         if excluded > 0:
             message = (
@@ -110,23 +166,28 @@ def analyze_diff(
         if prev and prev not in files and len(files) < 20:
             files.append(prev)
 
-    # Reuse existing preflight/risk service (unbudgeted first so all evidence joins cleanly before final packing).
+    # Reuse the single validated `saved` snapshot (no second independent saved_report() read).
     base_result = analyze(
         memory,
         "risk" if include_risk else "preflight",
         files=files[:20],
         depth=depth,
         budget=None,
+        snapshot=saved,
     )
 
-    saved = saved_report(memory, agents=True)
     saved_rows = saved.get("items", []) if saved.get("state") in ("current", "partial") else []
     decisions = [item for item in base_result["items"] if item.get("kind") == "decision"]
     errors = [item for item in base_result["items"] if item.get("kind") == "error"]
 
     lineage_paths = (
-        _lineage_paths_for(memory, slot, list(dict.fromkeys([e["path"] for e in entries] + [d["path"] for d in dep_deltas])))
-        if saved_rows
+        _lineage_paths_for(
+            memory,
+            slot,
+            list(dict.fromkeys([e["path"] for e in entries] + [d["path"] for d in dep_deltas])),
+            expected_signature=expected_signature,
+        )
+        if saved_rows and expected_signature
         else {}
     )
     reintroduced = (
@@ -184,6 +245,9 @@ def analyze_diff(
         if entry["removed"] is not None:
             item["removed"] = entry["removed"]
         diff_items.append(item)
+
+    # Confirm checkout and saved scan identity stayed coherent right up to assembly.
+    _verify_snapshot_identity(memory, checkout, slot, expected_signature)
 
     merged_gaps = sorted(set(base_result.get("gaps", [])) | set(diff_info["gaps"]))
     combined = dict(base_result)
