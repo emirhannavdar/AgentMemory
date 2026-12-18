@@ -1,4 +1,6 @@
+import json
 import sqlite3
+import subprocess
 from contextlib import closing
 
 import pytest
@@ -11,10 +13,10 @@ from agentmemory.dashboard.server import LocalServer
 from agentmemory.database.project_backup import copy_project
 from agentmemory.database.store import register_git_project
 from agentmemory.evidence import DecisionEvidence
-from agentmemory.project import GitProject
+from agentmemory.project import GitProject, resolve_git_project
 from agentmemory.retention import DAY, candidates
 from agentmemory.storage import (
-    add_decision, initialize_storage, purge_decision, unarchive_decision, update_decision,
+    add_decision, archive_decision, initialize_storage, purge_decision, unarchive_decision, update_decision,
 )
 
 
@@ -33,6 +35,92 @@ def add(db, title, project="alpha", **fields):
 def age_all(db):
     db.execute("UPDATE decision_activity SET touched_at = ?", (110 * DAY,))
     db.commit()
+
+
+def test_cleanup_report_missing_database_and_incompatible_flags(tmp_path):
+    path = tmp_path / "missing" / "memory.db"
+    args = ["cleanup", "--db", str(path), "--project", "sample"]
+    runner = CliRunner()
+    for flags in (["--report", "--apply"], ["--json", "--apply"], ["--json"]):
+        assert runner.invoke(app, args + flags).exit_code == 2
+    result = runner.invoke(app, args + ["--report", "--json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    assert report["read_only"] and report["active"] == 0
+    assert not any(group["count"] for group in report["groups"].values())
+    assert not path.parent.exists()
+
+
+def test_cleanup_report_rejects_damaged_database(tmp_path):
+    path = tmp_path / "broken.db"
+    path.write_bytes(b"not a database")
+    args = ["cleanup", "--db", str(path), "--project", "sample", "--report", "--json"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1
+    assert not result.stdout and "maintenance report" in result.stderr
+    assert path.read_bytes() == b"not a database"
+
+
+def test_cleanup_report_marks_incomplete_similarity(db, tmp_path, monkeypatch):
+    monkeypatch.setattr("agentmemory.health.similarity.MAX_CANDIDATES", 0)
+    add(db, "Use the existing cache")
+    add(db, "Use the existing cache safely")
+    db.commit()
+    args = ["cleanup", "--db", str(tmp_path / "memory.db"), "--project", "alpha", "--report"]
+    runner = CliRunner()
+    result = runner.invoke(app, [*args, "--json"])
+    assert json.loads(result.output)["groups"]["similarity"]["complete"] is False
+    assert "(partial)" in runner.invoke(app, args).output
+
+
+def test_cleanup_report_scope_privacy_and_protected_records(db, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q"], check=True)
+    project = register_git_project(db, resolve_git_project(tmp_path))
+    path = tmp_path / "memory.db"
+    old = add(db, "Private archive candidate", project)
+    linked = add(db, "Checkpoint", project)
+    save_checkpoint(db, project_id=project, request_key="link", session_id=None, git_commit=None,
+                    payload=dict(objective="Work", completed=[], remaining=[], blockers=[], decision_ids=[linked]))
+    stale = add(db, "Source", project, evidence=DecisionEvidence("a" * 40, ()))
+    pair = [
+        add_decision(db, project_id=project, title="Private storage policy", body="Data format " + value,
+                     decision_key="sensitive-key", decision_value=value)
+        for value in ("red", "green")
+    ]
+    archived = add(db, "Retired", project)
+    archive_decision(db, project_id=project, decision_id=archived)
+    add(db, "Other project", project="beta")
+    age_all(db)
+
+    runner = CliRunner()
+    args = ["cleanup", "--db", str(path), "--report"]
+    before = path.read_bytes()
+    result = runner.invoke(app, args + ["--json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    assert report["active"] == 5
+    groups = report["groups"]
+    assert groups["evidence"]["examples"] == [[str(stale)]]
+    assert groups["archive"]["examples"] == [[str(old)]]
+    assert {row[0] for row in groups["conflicts"]["examples"]} == set(map(str, pair))
+    assert groups["similarity"]["count"] == 1 and groups["similarity"]["complete"]
+    assert set(groups["similarity"]["examples"][0]) == set(map(str, pair))
+    assert report["next_steps"] == [
+        "agentmemory conflicts --help",
+        f"agentmemory update --id {stale} --help",
+        f"agentmemory archive --id {old} --help",
+    ]
+    for step in report["next_steps"]:
+        assert runner.invoke(app, step.split()[1:]).exit_code == 0
+    plain = runner.invoke(app, args)
+    assert plain.exit_code == 0 and "archive" in plain.output
+    for secret in ("Private", "Reason", "sensitive-key", "Other project", "Data format", str(tmp_path)):
+        assert secret not in result.output + plain.output
+    later = runner.invoke(app, args + ["--days", "91", "--json"])
+    assert json.loads(later.output)["groups"]["archive"]["count"] == 0
+    assert runner.invoke(app, args + ["--apply"]).exit_code == 2
+    assert path.read_bytes() == before
 
 
 def test_age_boundary_and_protected_decisions(db):

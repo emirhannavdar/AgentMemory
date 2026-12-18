@@ -12,6 +12,26 @@ agentmemory health --db ./memory.sqlite3 --project sample
 
 The scan runs on demand. **Run again** takes a new snapshot. Refresh the main list after edits from another process. Open an affected ID to inspect its decision, compare alternatives or review the history before archiving. No scan changes records, runs repairs or creates a backup.
 
+## Read-only cleanup report
+
+Run `agentmemory cleanup --report` to review decisions before making changes.
+For a script, use `agentmemory cleanup --report --json --days 90`.
+Both forms show counts and up to 50 examples per group, using IDs only.
+They omit titles, bodies, paths and decision keys. A missing database stays absent.
+
+- `evidence` lists active decisions whose linked evidence is stale or cannot be verified.
+- `conflicts` counts decisions with competing values for the same key.
+- `similarity` counts pairs with at least 70% Sørensen–Dice overlap and two shared words.
+  If `complete` is false, the comparison limit was reached and the count is partial.
+- `archive` uses the usual age and protection rules. Keys, evidence and checkpoint references protect records.
+
+The suggested commands include `--help` so pasting one cannot change a decision.
+Inspect each ID with `agentmemory get --id 7` (substitute the reported ID).
+Use the same checkout, `--db` and `--project` options for follow-up commands.
+Run `agentmemory conflicts` to compare choices locally before editing or archiving.
+The report rejects `--apply`. The existing `cleanup --days N` preview and explicit
+`cleanup --days N --apply` workflow are unchanged.
+
 ## Reading the results
 
 | Check | What it means | Next action |
