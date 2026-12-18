@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add **Copy CLI command** button to the Dashboard **Memory health** toolbar copying literal `agentmemory health --json` with accessible clipboard fallback (#130, PR #142 by `@exitliqllm`).
+
 ## v0.3.0rc1
 
 Pre-release candidate expanding AgentMemory to **16 MCP tools** (`git_architecture_diff` and `git_dependency_history` added alongside the 14 tools from `0.2.0`) and snapshot format **`FORMAT = 11`**. Run `agentmemory git scan` once after upgrading from `0.2.0` to refresh saved Git snapshots; saved decisions, Error Memory, checkpoints, and backups are preserved.

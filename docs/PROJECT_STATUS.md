@@ -1,10 +1,19 @@
 # Project status
 
-Updated **2026-12-18**. Current stable PyPI release **0.2.0** (`14` MCP tools). Preparing pre-release candidate **0.3.0rc1** (`16` MCP tools, snapshot `FORMAT = 11`; not yet published). Phase 2 host validation continues.
+Updated **2026-12-18**. Current stable PyPI release **0.2.0** (`14` MCP tools). Latest pre-release candidate **0.3.0rc1** is live on PyPI and GitHub Pre-releases (`16` MCP tools, snapshot `FORMAT = 11`). Phase 2 host validation continues.
 
-## Release candidate 0.3.0rc1 (in preparation)
+## Release candidate 0.3.0rc1
 
-Release candidate prepared on `release/0.3.0rc1` (`pyproject.toml` and `server.json` set to `0.3.0rc1`, exposing all **16** local MCP tools and snapshot `FORMAT = 11`). Refresh older saved Git scans once with `agentmemory git scan` after upgrading; saved decisions, Error Memory, checkpoints, and backups remain untouched.
+[PyPI](https://pypi.org/project/agentmemory-local/0.3.0rc1/) · [Pre-release and checksums](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.3.0rc1) · [TestPyPI](https://test.pypi.org/project/agentmemory-local/0.3.0rc1/) · [Announcement](https://github.com/emirhannavdar/AgentMemory/discussions/143)
+
+Commit `3bfd342f9e52ff0bb12b26bd8debf22d7b0604c9` passed [Windows, Linux and macOS release validation](https://github.com/emirhannavdar/AgentMemory/actions/runs/50292826895) and [4-platform CI including Ubuntu Chromium](https://github.com/emirhannavdar/AgentMemory/actions/runs/50292815007). Downloads from [TestPyPI](https://github.com/emirhannavdar/AgentMemory/actions/runs/50298605684), GitHub Pre-releases, and [PyPI](https://github.com/emirhannavdar/AgentMemory/actions/runs/50299007912) matched these exact SHA-256 digests:
+
+```text
+c5e1371906f1351a130b3c3921956e8df20e29b246b61241984330070305b483  agentmemory_local-0.3.0rc1-py3-none-any.whl
+404cf76045ec82317a972c993599a917f50efd212f0ae225d8c90e7c9b733f64  agentmemory_local-0.3.0rc1.tar.gz
+```
+
+`0.3.0rc1` exposes all **16** local MCP tools and snapshot `FORMAT = 11`. Refresh older saved Git scans once with `agentmemory git scan` after upgrading; saved decisions, Error Memory, checkpoints, and backups remain untouched. Post-`0.3.0rc1` on `main`: Dashboard Memory health now includes a read-only **Copy CLI command** button (`agentmemory health --json`, #130 / PR #142 by `@exitliqllm`).
 
 Community contributors included in `0.3.0rc1`: `@abubokkor-cse` (PR #119, PR #120), `@k48561276-a11y` (PR #135, PR #137, PR #140), and `@exitliqllm` (PR #138).
 

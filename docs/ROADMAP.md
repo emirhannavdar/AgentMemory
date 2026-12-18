@@ -9,21 +9,27 @@
   - Read-only local Git Diff Preflight and deterministic V1 reintroduction checks (`git preflight --staged/--working-tree/--base`, `git_diff_preflight` MCP tool; 14 MCP tools total in `0.2.0`), with strict UTF-8 byte-budget enforcement, single-snapshot consistency, and `packaging.requirements` dependency parsing (`FORMAT = 7`).
   - CLI byte-budget flags (`git preflight --byte-budget`, `git onboarding --byte-budget`, `git risk --byte-budget`, `git architecture --budget`) matching MCP payload budgeting.
   - Official MCP Registry readiness (`agentmemory-local` script, `server.json` `2025-12-11` schema, PyPI ownership marker, and GitHub OIDC publishing workflow).
-- **Available in source after 0.2.0 (candidate scope for `0.3.0rc1`)**
-  - Opt-in declarative TOML [Decision Guardrails](plugins.md#decision-guardrails) for manifest dependencies and static architecture boundaries across Health, Preflight, Diff Preflight, MCP, and Dashboard (#90).
-  - Read-only [local branch history preview](git-history-intelligence.md#preview-history-unique-to-other-local-branches-source-checkout) (`agentmemory git branches`) outside `HEAD` (#78).
+- **Published pre-release (`0.3.0rc1` — [PyPI](https://pypi.org/project/agentmemory-local/0.3.0rc1/), [GitHub Pre-release](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.3.0rc1)):**
+  - Opt-in declarative TOML [Decision Guardrails](plugins.md#decision-guardrails) for manifest dependencies and static architecture boundaries across Health, Preflight, Diff Preflight, MCP, and Dashboard (#90, #129).
+  - Worktree-scoped VS Code MCP setup (`agentmemory setup --client vscode`, `.vscode/mcp.json`) alongside Codex, Claude Code, and Cursor (#131).
+  - Read-only [local branch history preview](git-history-intelligence.md#preview-history-unique-to-other-local-branches-source-checkout) (`agentmemory git branches [--only-diverged]`) outside `HEAD` (#78, #128).
   - Versioned [portable memory export & import](database-backup.md#portable-memory-export-and-import-source-checkout) (`export --format portable`, `import --dry-run`) with SHA-256 integrity checks, secret re-filtering, and transactional rollback (#91).
-  - Dashboard `Ctrl+K` command palette 60-result overflow refinement hint (#33).
-  - Static JS/TS relative imports (#67), dependency timelines (#88), saved architecture comparisons (#89), interactive graph selection (#93), `uvx` setup (#92), and [Python CLI names and aliases](git-history-intelligence.md#discover-python-cli-commands-source-checkout) (#42).
+  - Read-only `agentmemory cleanup --report [--json]` (#123), `plugin list/validate --json` (#127), Dashboard `Ctrl+K` command palette 60-result overflow refinement hint (#33), and ~20x faster Windows single-project backup staging (#94).
+  - Static JS/TS relative imports (#67), npm dependency groups (#43), HEAD vs historical scan coverage breakdowns (`FORMAT = 11`, #44), dependency timelines (`git_dependency_history`, #88), saved architecture comparisons (`git_architecture_diff`, #89), interactive graph selection (#93), `uvx` setup (#92), and [Python CLI names and aliases](git-history-intelligence.md#discover-python-cli-commands-source-checkout) (#42).
+- **Available on `main` after `0.3.0rc1` (toward `0.3.0` stable):**
+  - Read-only **Copy CLI command** button (`agentmemory health --json`) in the Dashboard Memory health toolbar (#130).
 - **Planned / in-progress directions (no promised release date):**
-  - Collect reproducible reports on setup, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
-  - Evaluate historical decision impact views, retrieval/preflight explainability payloads, memory maintenance helpers, and live Claude Code / Cursor client handoffs.
+  - Collect reproducible reports on `0.3.0rc1` setup, guardrails, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
+  - Evaluate Go/Rust manifest discovery (#132), historical decision impact views (#121), preflight `--explain` payloads (#122), reproducible synthetic benchmarks (#124), and live Claude Code / Cursor / VS Code handoffs.
 
-## Git Intelligence contribution tracks
+## Open contribution tracks
 
 | Area | Next outcome |
 | --- | --- |
-| Coverage | Improve monorepo package evidence and branch coverage ([#78](https://github.com/emirhannavdar/AgentMemory/issues/78)). |
+| Ecosystem coverage | Add read-only Go (`go.mod`) and Rust (`Cargo.toml`) manifest dependency discovery ([#132](https://github.com/emirhannavdar/AgentMemory/issues/132)). |
+| Decision intelligence | Add read-only historical decision impact summary ([#121](https://github.com/emirhannavdar/AgentMemory/issues/121)). |
+| Explainability | Add optional `--explain` ranking and budget breakdown to CLI preflight ([#122](https://github.com/emirhannavdar/AgentMemory/issues/122)). |
+| Benchmarks | Add reproducible synthetic latency, budget, and guardrail benchmark runner ([#124](https://github.com/emirhannavdar/AgentMemory/issues/124)). |
 
 Find [open unassigned starter issues](https://github.com/emirhannavdar/AgentMemory/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22), browse all [open contribution tasks](https://github.com/emirhannavdar/AgentMemory/issues), or [propose a workflow](https://github.com/emirhannavdar/AgentMemory/discussions/categories/ideas). These are directions for contributors, without a promised release date.
 
