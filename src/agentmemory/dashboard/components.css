@@ -23,6 +23,7 @@ textarea {resize:vertical}
 .commands button {border:0; justify-content:start; width:100%; text-align:left}
 .commands button:focus {background:var(--soft); outline-offset:-2px}
 .commands small {margin-left:auto; white-space:nowrap}
+.paletteHint {margin:10px 0 0; font-size:12px; color:var(--muted)}
 #toast {position:fixed; bottom:24px; right:24px; padding:12px 18px; background:var(--fg); color:var(--bg); border-radius:7px; z-index:5}
 .page:not(.Overview) {max-width:960px; overflow-wrap:anywhere}
 .page:not(.Overview) p {margin:12px 0; max-width:74ch}

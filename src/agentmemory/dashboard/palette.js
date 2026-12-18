@@ -56,18 +56,32 @@ function palette() {
       })
     });
   }
+  const limit = 60;
+  const status = element("p", "", "paletteHint meta");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  status.hidden = true;
   function results() {
     list.replaceChildren();
-    const terms = input.value.toLowerCase().trim().split(/\s+/);
+    const trimmed = input.value.toLowerCase().trim();
+    const terms = trimmed ? trimmed.split(/\s+/) : [];
+    let count = 0;
+    let overflow = false;
     for (const entry of entries) {
-      if (!terms.every(word => entry.search.includes(word))) continue;
+      if (terms.length && !terms.every(word => entry.search.includes(word))) continue;
+      if (count === limit) {
+        overflow = true;
+        break;
+      }
       const row = element("button");
       row.append(icon(entry.symbol),element("span",entry.title,"ellipsis"),element("small",entry.kind));
       row.onclick = entry.run;
       list.append(row);
-      if (list.childElementCount === 60) break;
+      count++;
     }
-    if (!list.childElementCount) list.append(element("p","No matching records or pages."));
+    if (!count) list.append(element("p","No matching records or pages."));
+    status.hidden = !overflow;
+    status.textContent = overflow ? "Showing first 60 matches — refine your query to narrow results." : "";
     list.scrollTop = 0;
   }
   detail.onkeydown = event => {
@@ -88,7 +102,7 @@ function palette() {
     nodes[(nodes.indexOf(event.target)+(event.key === "ArrowDown" ? 1 : -1)+nodes.length)%nodes.length].focus();
   };
   input.oninput = results;
-  detail.append(input,list);
+  detail.append(input,list,status);
   results();
   input.focus();
 }

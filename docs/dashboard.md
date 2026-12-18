@@ -12,7 +12,7 @@ For a new Git project, choose **Quick start → Discover this project**. Review 
 
 Use **Overview** to see recent decisions, sessions, health checks and estimated token savings for the last 7, 14 or 30 UTC days. The chart uses local MCP counters. Hover over a day or focus the chart and use the arrow keys for exact daily estimates. Select **Copy prompt** to copy a resume instruction with the checkpoint ID. No decision body or dashboard URL goes into the prompt. Select the review link to filter decisions with outdated evidence. Named projects do not collect Git usage. The screenshots below use an isolated example project.
 
-Press **Ctrl+K** or **Cmd+K** to search records or jump to a page. Use the arrow keys and Enter to select a result. Press Escape to close a dialog. Unsaved edits require confirmation. The selected page survives a refresh. Theme and sidebar preferences stay in this browser for the current address. Use a fixed local port with `--port` to reuse them across launches.
+Press **Ctrl+K** or **Cmd+K** to search records or jump to a page. The command palette displays up to 60 matches (including page shortcuts) and shows a refinement hint when more than 60 items match. Use the arrow keys and Enter to select a result. Press Escape to close a dialog. Unsaved edits require confirmation. The selected page survives a refresh. Theme and sidebar preferences stay in this browser for the current address. Use a fixed local port with `--port` to reuse them across launches.
 
 The project selector accepts private links from other running local dashboards. Each link opens its own project with its own access token. Only paste links you obtained directly from your own AgentMemory process. The selector never lists other projects in the database.
 

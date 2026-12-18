@@ -310,3 +310,70 @@ def test_token_period_and_keyboard_on_chart(browser_page):
     assert "No MCP calls" in page.inner_text(".trend")
     page.select_option(".activity select", "30")
     assert page.locator(".point").count() == 30
+
+
+def test_palette_60_result_overflow_hint(browser_page, tmp_path):
+    page = browser_page
+
+    # Seed 70 real decisions in the test SQLite database for exact 59/60/61/70 match boundaries.
+    with closing(sqlite3.connect(tmp_path / "ui.sqlite3")) as db, db:
+        project = register_git_project(db, resolve_git_project(tmp_path))
+        for i in range(70):
+            tags = ["zalpha"]
+            if i < 61:
+                tags.append("zexact61")
+            if i < 60:
+                tags.append("zexact60")
+            if i < 59:
+                tags.append("zexact59")
+            add_decision(db, project_id=project, title=f"Record {i + 1:02d}", body=" ".join(tags))
+
+    page.click("#refresh")
+    page.wait_for_selector(".stats")
+
+    # Open command palette (Ctrl+K) — empty query includes 70 decisions + page shortcuts (>60).
+    page.keyboard.press("Control+k")
+    page.wait_for_selector(".palette .commands")
+    hint = page.locator(".palette .paletteHint[role=status]")
+    assert page.locator(".palette .commands button").count() == 60
+    assert hint.is_visible()
+    assert "60" in hint.inner_text()
+
+    # Exact 59 matches -> 59 buttons, hint hidden.
+    search_box = page.locator('.palette input[type="search"]')
+    search_box.fill("zexact59")
+    assert page.locator(".palette .commands button").count() == 59
+    assert hint.is_hidden()
+
+    # Exact 60 matches -> 60 buttons, hint STILL hidden (boundary condition!).
+    search_box.fill("zexact60")
+    assert page.locator(".palette .commands button").count() == 60
+    assert hint.is_hidden()
+
+    # Exact 61 matches -> capped at 60 focusable buttons, hint visible and NOT focusable.
+    search_box.fill("zexact61")
+    assert page.locator(".palette .commands button").count() == 60
+    assert hint.is_visible()
+    assert hint.evaluate("el => el.tabIndex") < 0
+
+    # Large match set (70) -> capped at 60, hint visible; narrowing clears hint.
+    search_box.fill("zalpha")
+    assert page.locator(".palette .commands button").count() == 60
+    assert hint.is_visible()
+
+    # Keyboard navigation still focuses first button and Escape closes cleanly.
+    search_box.focus()
+    page.keyboard.press("ArrowDown")
+    assert page.locator(".palette .commands button").first.evaluate("el => document.activeElement === el")
+
+    # Dark theme + mobile 375px viewport check without horizontal overflow.
+    page.keyboard.press("Escape")
+    assert not page.locator("dialog[open]").count()
+    page.click("#theme")
+    page.set_viewport_size(dict(width=375, height=820))
+    page.keyboard.press("Control+k")
+    page.wait_for_selector(".palette .commands")
+    page.locator('.palette input[type="search"]').fill("zexact61")
+    assert page.locator(".palette .paletteHint[role=status]").is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.keyboard.press("Escape")
