@@ -6,7 +6,7 @@ Updated **2026-12-18**. Current stable PyPI release **0.2.0** (`14` MCP tools). 
 
 Release candidate prepared on `release/0.3.0rc1` (`pyproject.toml` and `server.json` set to `0.3.0rc1`, exposing all **16** local MCP tools and snapshot `FORMAT = 11`). Refresh older saved Git scans once with `agentmemory git scan` after upgrading; saved decisions, Error Memory, checkpoints, and backups remain untouched.
 
-Community contributors included in `0.3.0rc1`: `@abubokkor-cse` (PR #119, PR #120), `@k48561276-a11y` (PR #135, PR #137), and `@exitliqllm` (PR #138).
+Community contributors included in `0.3.0rc1`: `@abubokkor-cse` (PR #119, PR #120), `@k48561276-a11y` (PR #135, PR #137, PR #140), and `@exitliqllm` (PR #138).
 
 - **VS Code MCP Setup (#131)** — Worktree-scoped `agentmemory setup --client vscode` (`.vscode/mcp.json` using `servers.agentmemory`, `type: "stdio"`, `--uvx`, `--dry-run`) and Dashboard **Agents** detection.
 - **Decision Guardrails (#90, #129)** — Opt-in declarative TOML dependency and boundary guardrails evaluated across `health`, `git preflight`, `git preflight --staged/--working-tree/--base`, MCP, and Dashboard, with ready-to-validate community examples.

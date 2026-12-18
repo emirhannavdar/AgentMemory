@@ -6,8 +6,9 @@
 
 Pre-release candidate expanding AgentMemory to **16 MCP tools** (`git_architecture_diff` and `git_dependency_history` added alongside the 14 tools from `0.2.0`) and snapshot format **`FORMAT = 11`**. Run `agentmemory git scan` once after upgrading from `0.2.0` to refresh saved Git snapshots; saved decisions, Error Memory, checkpoints, and backups are preserved.
 
-Thanks to external contributors `@abubokkor-cse` (#119, #120), `@k48561276-a11y` (#135, #137), and `@exitliqllm` (#138)!
+Thanks to external contributors `@abubokkor-cse` (#119, #120), `@k48561276-a11y` (#135, #137, #140), and `@exitliqllm` (#138)!
 
+- Add read-only, project-scoped maintenance summary report (`agentmemory cleanup --report [--json]`) grouping unverifiable evidence, conflicts, similar pairs, and archive candidates by ID without mutating storage (#123, PR #140 by `@k48561276-a11y`).
 - Add `--client vscode` setup support (`agentmemory setup --client vscode`, `--uvx`, `--dry-run`) for worktree-scoped `.vscode/mcp.json` (`servers.agentmemory`, `type: "stdio"`) and Dashboard **Agents** status detection (#131).
 - Add opt-in, deterministic TOML **Decision Guardrails** (`type = "guardrail"`, `kind = "dependency"` and `kind = "boundary"`, outcomes `info` / `review_required` / `violation`, explicit `unknown` fallback on missing/stale/incomplete coverage) evaluated across `agentmemory health`, `git preflight`, `git preflight --staged/--working-tree/--base`, MCP `git_preflight` / `git_diff_preflight`, and the local Dashboard, with example plugins in `examples/plugins/` including `require-decision-key.toml` and `guardrail-no-momentjs.toml` (#90, #129 PR #138 by `@exitliqllm`).
 - Add read-only **Local Branch History Preview** (`agentmemory git branches`, plus `--only-diverged` filter) inspecting commits unique to other local `refs/heads/*` branches outside `HEAD` with cross-branch deduplication, `outside_head` provenance labeling, strict privacy path filtering, truncation/shallow awareness, and zero database or Git state mutations (#78, #128 PR #137 by `@k48561276-a11y`).

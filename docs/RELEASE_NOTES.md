@@ -23,14 +23,14 @@ Restart your agent after upgrading. Refresh older Git scan caches once (`agentme
 - **Portable Memory Export & Import (`export --format portable`, `import --dry-run`, #91):** Versioned `schema_version = 1` bundles containing active review-free decisions and Error Memory with canonical SHA-256 integrity verification (corruption detection, not authorship), secret re-filtering, zero-mutation dry runs, single-transaction SQLite rollback, duplicate skipping, conflict reporting, and cross-project/clone isolation.
 - **Local Branch History Preview (`agentmemory git branches [--only-diverged]`, #78, #128):** Bounded, read-only preview of commits unique to other local `refs/heads/*` branches outside `HEAD` with cross-branch deduplication, `outside_head` provenance labels, and zero database or Git state mutations.
 - **Architecture & Dependency Evolution (`git_architecture_diff`, `git_dependency_history`, #67, #88, #89, #93, #42, #43, #44):** Two new read-only MCP tools (16 total), static JS/TS relative imports, npm declaration groups (`dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`) with multi-group tracking (`old_groups`/`new_groups`), Python CLI script discovery, persistent HEAD vs historical scan coverage breakdowns (`FORMAT = 11`), and interactive Dashboard architecture node focus.
-- **Reliability & CLI/UX upgrades (#94, #118, #127, #33, #29):** Cut Windows single-project backup staging latency ~20x with a single `os.fsync()` before atomic `os.link()`, hardened SQLite usage counter write concurrency, added `plugin list --json` and `plugin validate --json`, added a 60-result overflow refinement hint in the Dashboard `Ctrl+K` palette, and added a cross-platform disposable named-project walkthrough.
+- **Reliability & CLI/UX upgrades (#94, #118, #123, #127, #33, #29):** Cut Windows single-project backup staging latency ~20x with a single `os.fsync()` before atomic `os.link()`, hardened SQLite usage counter write concurrency, added read-only `agentmemory cleanup --report [--json]` maintenance summaries, added `plugin list --json` and `plugin validate --json`, added a 60-result overflow refinement hint in the Dashboard `Ctrl+K` palette, and added a cross-platform disposable named-project walkthrough.
 
 ## Community contributors
 
 A warm thank-you to our external contributors whose PRs shipped in `0.3.0rc1`:
 
 - `@abubokkor-cse` — npm dependency groups & strict constraint allowlist (#119) and cross-platform disposable project walkthrough (#120)
-- `@k48561276-a11y` — JSON output for `plugin list` and `plugin validate` (#135) and `--only-diverged` filtering for `git branches` (#137)
+- `@k48561276-a11y` — JSON output for `plugin list` and `plugin validate` (#135), `--only-diverged` filtering for `git branches` (#137), and read-only `cleanup --report` maintenance summaries (#140)
 - `@exitliqllm` — `require-decision-key.toml` and `guardrail-no-momentjs.toml` plugin examples (#138)
 
 Git observations can be incomplete. A revert cannot establish intent by itself. Connected agents may send retrieved data to their configured models. Live Claude Code, Cursor, and VS Code handoff reports are welcome in GitHub Discussions.
