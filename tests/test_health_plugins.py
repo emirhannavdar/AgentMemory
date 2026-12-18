@@ -136,6 +136,15 @@ def test_rule_validation_and_matching():
     assert not matches(dict(field="age_days", value=1), item, None)
 
 
+def test_require_decision_key_example_matches_only_missing_keys():
+    spec = parse((EXAMPLES / "require-decision-key.toml").read_bytes())
+    assert spec["name"] == "require-decision-key"
+    rule = spec["rule"]
+    assert rule["severity"] == "info"
+    assert matches(rule, {"key": None}, None)
+    assert not matches(rule, {"key": "date-formatting"}, None)
+
+
 def test_review_todos_example_matches_body_only():
     spec = parse((EXAMPLES / "review-todos.toml").read_bytes())
     assert spec["name"] == "review-todos"
@@ -297,6 +306,30 @@ def test_dashboard_auth_rules_and_isolation(memory):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_guardrail_no_momentjs_example_matches_only_javascript_moment(tmp_path, monkeypatch):
+    import subprocess
+
+    from agentmemory.plugins.guardrails import evaluate_guardrails
+    from agentmemory.project import resolve_git_project
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    monkeypatch.setattr(registry, "registry_path", lambda: tmp_path / "plugins.db")
+    dash = Dashboard(tmp_path, resolve_git_project(tmp_path), tmp_path / "memory.db")
+    scope = scope_key(dash.database, dash.scope)
+    registry.change(scope, "install", data=(EXAMPLES / "guardrail-no-momentjs.toml").read_bytes())
+    registry.change(scope, "enable", "guardrail-no-momentjs")
+
+    def outcome(path, dependency):
+        manifest = {"kind": "manifest", "path": path, "dependencies": [dependency]}
+        snapshot = {"state": "current", "items": [manifest]}
+        result, = evaluate_guardrails(dash, snapshot=snapshot, include_passing=True)
+        return result["outcome"]
+
+    assert outcome("package.json", "moment") == "review_required"
+    assert outcome("package.json", "moment-timezone") == "pass"
+    assert outcome("pyproject.toml", "moment") == "pass"
 
 
 def test_guardrail_plugin_validation_and_safety():

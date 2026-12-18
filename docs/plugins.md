@@ -65,6 +65,8 @@ Each rule has one condition. Severity accepts `info` or `warning`. Messages use 
 
 Age uses whole days since the last tracked write. Unknown ages are skipped. Evidence presence is independent of its current validity.
 
+[require-decision-key.toml](../examples/plugins/require-decision-key.toml) adds an `info` finding when a decision has no `decision_key`. A decision keyed `date-formatting` does not match. Reuse the same key for related choices to help detect conflicts.
+
 ### TODO review example
 
 [examples/plugins/review-todos.toml](../examples/plugins/review-todos.toml) uses `field = "body"` and `operator = "contains"` to flag unfinished decision bodies with an `info` finding. Matching a decision only adds a health finding; it does not change the decision.
@@ -101,6 +103,8 @@ dependency = "redis"
 outcome = "review_required"
 message = "Project stays local-first on SQLite; review before adding Redis."
 ```
+
+For JavaScript, [guardrail-no-momentjs.toml](../examples/plugins/guardrail-no-momentjs.toml) requests review (`review_required`) for `moment` in `package.json`. It does not match `moment-timezone` or a Python dependency named `moment`.
 
 Optional fields for `kind = "dependency"`:
 - `ecosystem`: `"any"`, `"python"`, or `"javascript"` (defaults to `"any"`).

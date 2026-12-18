@@ -1,0 +1,11 @@
+version = 2
+name = "require-decision-key"
+type = "health-rule"
+description = "Find decisions without a decision key."
+
+[rule]
+field = "has_key"
+operator = "equals"
+value = false
+severity = "info"
+message = "Add a decision key to help detect conflicting choices about the same topic."

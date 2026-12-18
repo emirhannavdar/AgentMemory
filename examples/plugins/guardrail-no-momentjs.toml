@@ -1,0 +1,11 @@
+version = 2
+name = "guardrail-no-momentjs"
+type = "guardrail"
+description = "Require review before adding Moment.js to a JavaScript project."
+
+[guardrail]
+kind = "dependency"
+ecosystem = "javascript"
+dependency = "moment"
+outcome = "review_required"
+message = "Review whether the built-in Intl.DateTimeFormat can handle the date formatting before adding Moment.js."
