@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Candidate scope for `0.3.0rc1` (not yet published to PyPI or MCP Registry; current stable PyPI release remains `0.2.0`):
+
+- Add opt-in, deterministic TOML **Decision Guardrails** (`type = "guardrail"`, `kind = "dependency"` and `kind = "boundary"`, outcomes `info` / `review_required` / `violation`, explicit `unknown` fallback on missing/stale/incomplete coverage) evaluated across `agentmemory health`, `git preflight`, `git preflight --staged/--working-tree/--base`, MCP `git_preflight` / `git_diff_preflight`, and the local Dashboard, with example plugins in `examples/plugins/` (#90).
+- Add read-only **Local Branch History Preview** (`agentmemory git branches`) inspecting commits unique to other local `refs/heads/*` branches outside `HEAD` with cross-branch deduplication, `outside_head` provenance labeling, strict privacy path filtering, truncation/shallow awareness, and zero database or Git state mutations (#78).
+- Add **Portable Memory Export & Import** (`agentmemory export --format portable` and `agentmemory import`) with `schema_version = 1`, decisions + Error Memory support, canonical SHA-256 integrity verification (corruption detection, not authorship), secret re-filtering, zero-mutation `--dry-run`, explicit confirmation, single-transaction SQLite rollback, duplicate skipping, conflict reporting, and cross-project/clone isolation while preserving legacy `jsonl`/`markdown` exports (#91).
+- Add an accessible, non-focusable 60-result overflow refinement hint (`role="status"`) to the Dashboard `Ctrl+K` command palette when 61+ items match, stopping scan on overflow while preserving keyboard navigation, themes, and mobile layout (#33).
+- Add Python CLI command and alias discovery (`[project.scripts]`) in manifest findings (#42), static JS/TS relative imports (#67), chronological dependency history (`git dependency-history` / `git_dependency_history`, #88), saved architecture diff (`git architecture --compare` / `git_architecture_diff`, #89), interactive dashboard architecture graph focus (#93), `uvx` setup mode (`agentmemory setup --uvx`, #92), and SQLite usage counter write-concurrency hardening (#118).
+
 ## v0.2.0
 
 - Expose the `agentmemory-local` console entry point alongside `agentmemory` and `agentmemory-mcp`, align `server.json` with the official `2025-12-11` MCP Registry schema (`--no-config`, mandatory `--worktree`, optional `--db`), include the PyPI ownership marker in `docs/PYPI.md`, and add a manual GitHub OIDC MCP Registry publishing workflow.

@@ -1,6 +1,6 @@
 # Project status
 
-Updated **2026-12-17**. Current development **Phase 3 — Intelligent and Reliable Memory**. Phase 2 host validation continues.
+Updated **2026-12-18**. Current stable PyPI release **0.2.0** (`14` MCP tools). Source checkout prepares **0.3.0rc1** candidate capabilities (`16` MCP tools; not yet published). Phase 2 host validation continues.
 
 ## Stable release 0.2.0
 
