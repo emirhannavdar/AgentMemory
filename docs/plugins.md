@@ -20,6 +20,23 @@ uv run agentmemory plugin remove require-evidence --yes
 
 The registry stores an imported copy in `plugins.sqlite3` under the local AgentMemory data directory. Its scope combines the database path and project identity. Linked worktrees share it. A new clone or restored database path has a separate scope. Installed plugins start disabled. Remove and reinstall to replace one. Project snapshots exclude the registry. Keep your TOML sources for recovery.
 
+## Inspect plugins in a script
+
+```sh
+uv run agentmemory plugin validate examples/plugins/require-evidence.toml --json
+uv run agentmemory plugin list --json
+```
+
+Validation writes a single object to stdout, such as
+`{"valid": true, "name": "require-evidence", "type": "health-rule", "version": 2}`.
+Version 1 exports have a null name. Invalid or missing files return
+`{"valid": false, "error": "..."}` with exit code 2. A file access error returns exit code 1.
+
+The list is an array of objects with `name`, `type`, `enabled`, `description` and `version`.
+An empty project returns `[]`. Invalid registry entries have a null version. The output omits
+rules and templates and redacts descriptions containing apparent absolute paths. Review
+descriptions before sharing logs.
+
 ## Version 2
 
 Use a unique lowercase name of up to 64 characters starting with a letter, followed by letters, digits or hyphens. Supply a printable description of 1–256 characters. Unknown keys are rejected.

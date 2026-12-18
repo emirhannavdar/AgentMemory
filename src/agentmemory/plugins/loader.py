@@ -68,7 +68,7 @@ def _check_guardrail(guardrail):
     if kind not in ("dependency", "boundary"):
         raise ValueError("Guardrail kind must be dependency or boundary.")
     outcome = guardrail.get("outcome")
-    if outcome not in GUARDRAIL_OUTCOMES:
+    if not isinstance(outcome, str) or outcome not in GUARDRAIL_OUTCOMES:
         raise ValueError("Guardrail outcome must be info, review_required or violation.")
     _text(guardrail.get("message"))
     if "decision_id" in guardrail:

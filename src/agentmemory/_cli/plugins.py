@@ -1,10 +1,12 @@
+import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
 import typer
 
-from ..plugins.loader import parse, read_file
+from ..plugins.loader import NAME, parse, read_file
 from ..plugins.registry import change, installed
 from ..preferences import scope_key
 from ..project import default_database_path
@@ -18,29 +20,56 @@ def project_key(db, project):
 
 
 @contextmanager
-def _errors():
+def _errors(*, validation_json=False):
     try:
         yield
     except ValueError as error:
-        typer.echo(str(error), err=True)
+        if validation_json:
+            typer.echo(json.dumps({"valid": False, "error": str(error)}))
+        else:
+            typer.echo(str(error), err=True)
         raise typer.Exit(2) from error
     except (OSError, sqlite3.Error) as error:
-        typer.echo("Cannot access plugin data.", err=True)
+        if validation_json:
+            typer.echo(json.dumps({"valid": False, "error": "Cannot access plugin data."}))
+        else:
+            typer.echo("Cannot access plugin data.", err=True)
         raise typer.Exit(1) from error
 
 
 @plugin.command()
-def validate(path: Path):
+def validate(path: Path, as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON output.")):
     """Validate a template or rule without installing it."""
-    with _errors():
+    with _errors(validation_json=as_json):
         spec = parse(read_file(path))
-        typer.echo(f"Valid {spec['type']} plugin (v{spec['version']})")
+        if as_json:
+            typer.echo(json.dumps({"valid": True, "name": spec.get("name"),
+                                   "type": spec["type"], "version": spec["version"]}))
+        else:
+            typer.echo(f"Valid {spec['type']} plugin (v{spec['version']})")
+
+
+def _metadata(item):
+    # A corrupt registry entry can lack a version or have an unchecked name.
+    name = item["name"]
+    description = item["description"]
+    if re.search(r"(?<![\w/])(?:[A-Za-z]:[\\/]|\\\\|/|~/)\S", description):
+        description = "[redacted]"
+    return {
+        "name": name if isinstance(name, str) and NAME.fullmatch(name) else None,
+        "type": item["type"], "enabled": item["enabled"],
+        "description": description, "version": item.get("version"),
+    }
 
 
 @plugin.command("list")
-def list_plugins(db: DatabaseOption = None, project: ProjectOption = None):
+def list_plugins(db: DatabaseOption = None, project: ProjectOption = None,
+                 as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON output.")):
     with _errors():
         items = installed(project_key(db, project))
+        if as_json:
+            typer.echo(json.dumps([_metadata(item) for item in items]))
+            return
         if not items:
             typer.echo("No project plugins installed.")
         for item in items:

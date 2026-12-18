@@ -162,6 +162,82 @@ def test_review_todos_example_matches_body_only():
     ), None)
 
 
+@pytest.mark.parametrize(("name", "kind"), [
+    ("require-evidence", "health-rule"),
+    ("guardrail-no-redis", "guardrail"),
+    ("decision-summary", "export"),
+])
+def test_plugin_validate_json(name, kind):
+    args = ["plugin", "validate", str(EXAMPLES / f"{name}.toml")]
+    runner = CliRunner()
+    result = runner.invoke(app, [*args, "--json"])
+    assert result.exit_code == 0
+    assert json.loads(result.output) == {"valid": True, "name": name, "type": kind, "version": 2}
+    assert runner.invoke(app, args).output == f"Valid {kind} plugin (v2)\n"
+
+
+def test_plugin_validate_json_legacy_export(tmp_path):
+    path = tmp_path / "private.toml"
+    path.write_text('version = 1\ntemplate = "$title"', encoding="utf-8")
+    result = CliRunner().invoke(app, ["plugin", "validate", str(path), "--json"])
+    assert result.exit_code == 0
+    assert json.loads(result.output) == {"valid": True, "name": None, "type": "export", "version": 1}
+
+
+@pytest.mark.parametrize("case", ["missing", "malformed", "secret", "wrong-outcome"])
+def test_plugin_validate_json_invalid(tmp_path, case):
+    path = tmp_path / "private-input.toml"
+    if case == "malformed":
+        path.write_bytes(b"private-input = [")
+    elif case == "secret":
+        path.write_bytes(b'version = 1\ntemplate = "password=private-input-value $title"')
+    elif case == "wrong-outcome":
+        data = (EXAMPLES / "guardrail-no-redis.toml").read_bytes()
+        path.write_bytes(data.replace(b'"review_required"', b'["private-input"]'))
+    result = CliRunner().invoke(app, ["plugin", "validate", str(path), "--json"])
+    assert result.exit_code == 2
+    error = json.loads(result.output)
+    assert set(error) == {"valid", "error"}
+    assert error["valid"] is False and error["error"]
+    assert "private-input" not in result.output and str(tmp_path) not in error["error"]
+
+
+def test_plugin_list_json(memory):
+    runner = CliRunner()
+    opts = ["--project", memory.scope, "--db", str(memory.database)]
+    args = ["plugin", "list", *opts]
+    assert runner.invoke(app, args).output == "No project plugins installed.\n"
+    assert json.loads(runner.invoke(app, [*args, "--json"]).output) == []
+    path = str(EXAMPLES / "decision-summary.toml")
+    assert runner.invoke(app, ["plugin", "install", path, *opts]).exit_code == 0
+    assert runner.invoke(app, args).output == "decision-summary  export  disabled\n"
+    for enabled in (False, True):
+        if enabled:
+            assert runner.invoke(app, ["plugin", "enable", "decision-summary", *opts]).exit_code == 0
+        result = runner.invoke(app, [*args, "--json"])
+        assert result.exit_code == 0
+        assert json.loads(result.output) == [{
+            "name": "decision-summary", "type": "export", "enabled": enabled,
+            "description": "One heading and rationale per decision.", "version": 2,
+        }]
+    with closing(sqlite3.connect(registry.registry_path())) as db, db:
+        db.execute("UPDATE plugins SET data=?", (b"broken",))
+    invalid, = json.loads(runner.invoke(app, [*args, "--json"]).output)
+    assert invalid["type"] == "invalid" and invalid["version"] is None and not invalid["enabled"]
+
+
+@pytest.mark.parametrize("description", ["Uses /home/private/file", r"Uses C:\Users\private\file"])
+def test_plugin_list_json_omits_local_paths(memory, description):
+    data = (EXAMPLES / "decision-summary.toml").read_bytes()
+    data = data.replace(b"One heading and rationale per decision.", description.replace("\\", "\\\\").encode())
+    registry.change(scope_key(memory.database, memory.scope), "install", data=data)
+    args = ["plugin", "list", "--json", "--project", memory.scope, "--db", str(memory.database)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0
+    assert json.loads(result.output)[0]["description"] == "[redacted]"
+    assert "private" not in result.output
+
+
 def test_cli_template_lifecycle(memory):
     runner = CliRunner()
     opts = ["--project", memory.scope, "--db", str(memory.database)]
