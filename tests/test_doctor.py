@@ -1,3 +1,4 @@
+import json
 import shutil
 import sqlite3
 from contextlib import closing
@@ -6,11 +7,67 @@ import pytest
 from typer.testing import CliRunner
 
 from agentmemory import diagnostics
+from agentmemory._cli import doctor
 from agentmemory._mcp.stdio_probe import probe_legacy_stdio
 from agentmemory.cli import app
 from agentmemory.embedding_model import SemanticSearchError
 from agentmemory.project import run_git
 from agentmemory.storage import initialize_storage
+
+
+def test_doctor_json_warnings_and_default_text(tmp_path, monkeypatch):
+    checks = [
+        diagnostics.Check("PASS", "SQLite FTS5", "Query passed."),
+        diagnostics.Check("WARN", "Git", "Check failed for https://user:private@example.invalid"),
+    ]
+    monkeypatch.setattr(doctor, "installation_checks", lambda *args, **kwargs: checks)
+    runner = CliRunner()
+    args = ["doctor", "--db", str(tmp_path / "new.sqlite3")]
+
+    plain = runner.invoke(app, args)
+    assert plain.exit_code == 0
+    assert plain.stdout == "".join(f"[{c.status}] {c.name} - {c.detail}\n" for c in checks)
+
+    result = runner.invoke(app, [*args, "--json"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["ok"] is True
+    assert [(c["status"], c["name"]) for c in data["checks"]] == [("PASS", "SQLite FTS5"), ("WARN", "Git")]
+    assert all(set(c) == {"name", "status", "detail"} and c["detail"] for c in data["checks"])
+    assert "private" not in result.stdout
+
+
+def test_doctor_json_failure_hides_model_errors_and_does_not_create_database(tmp_path, monkeypatch):
+    def unavailable(directory):
+        raise SemanticSearchError("private-model-detail")
+
+    monkeypatch.setattr(diagnostics, "_load_encoder", unavailable)
+    monkeypatch.setenv("AGENTMEMORY_MODEL_DIR", str(tmp_path / "model"))
+    database = tmp_path / "private-db.sqlite3"
+    result = CliRunner().invoke(app, ["doctor", "--db", str(database), "--semantic", "--json"])
+
+    assert result.exit_code == 1, result.output
+    data = json.loads(result.stdout)
+    assert data["ok"] is False
+    by_name = {c["name"]: c["status"] for c in data["checks"]}
+    assert by_name["Database"] == "INFO"
+    assert by_name["Semantic search"] == "FAIL"
+    assert "private" not in result.stdout
+    assert not database.exists()
+
+
+def test_doctor_json_with_corrupt_database_preserves_bytes(tmp_path):
+    database = tmp_path / "private-db.sqlite3"
+    before = b"Not a SQLite file" * 10
+    database.write_bytes(before)
+    result = CliRunner().invoke(app, ["doctor", "--json", "--db", str(database)])
+
+    assert result.exit_code == 1
+    data = json.loads(result.stdout)
+    assert data["ok"] is False
+    assert any(c["name"] == "Database" and c["status"] == "FAIL" for c in data["checks"])
+    assert database.name not in result.stdout
+    assert database.read_bytes() == before
 
 
 def test_doctor_reports_first_run_without_creating_a_database(tmp_path, monkeypatch):
@@ -81,6 +138,14 @@ def test_doctor_checks_real_mcp_handshake_without_creating_a_database(tmp_path, 
     assert result.exit_code == 0, result.output
     assert "[PASS] Git" in result.output
     assert "[PASS] MCP stdio" in result.output and "16 required tools" in result.output
+    assert not database.exists()
+
+    result = CliRunner().invoke(app, ["doctor", "--mcp", "--db", str(database), "--json"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["ok"] is True
+    assert any(c["name"] == "MCP stdio" and c["status"] == "PASS" for c in data["checks"])
+    assert database.name not in result.stdout
     assert not database.exists()
 
 
