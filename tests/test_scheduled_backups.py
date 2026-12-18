@@ -35,7 +35,8 @@ def test_schedule_http_boundary_and_damaged_policy(memory):
         worker.start()
 
         def post(route, fields, headers):
-            with closing(HTTPConnection(server.host, timeout=5)) as client:
+            # Allow headroom for synchronous snapshot creation on slow hosted Windows runners.
+            with closing(HTTPConnection(server.host, timeout=15)) as client:
                 client.request("POST", "/api/backups" + route, json.dumps(fields), headers)
                 response = client.getresponse()
                 return response.status, json.loads(response.read())

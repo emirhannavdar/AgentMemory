@@ -27,6 +27,9 @@ def copy_project(source: sqlite3.Connection, project: str, destination: Path) ->
         path = Path(staging) / "project.sqlite3"
         path.touch(mode=0o600, exist_ok=False)
         with closing(sqlite3.connect(path)) as target:
+            # Build the unpublished staging file in memory-journal mode, then fsync once before os.link().
+            target.execute("PRAGMA journal_mode = MEMORY")
+            target.execute("PRAGMA synchronous = OFF")
             initialize_storage(target)
             initialize_git_projects(target)
             initialize_checkpoints(target)
@@ -56,6 +59,9 @@ def copy_project(source: sqlite3.Connection, project: str, destination: Path) ->
             _validate_snapshot(target)
             target.execute("INSERT INTO decision_search(decision_search, rank) VALUES ('integrity-check', 1)")
             target.commit()
+            target.execute("PRAGMA journal_mode = DELETE")
+        with path.open("r+b") as handle:
+            os.fsync(handle.fileno())
         if any(os.path.lexists(f"{destination}{suffix}") for suffix in ("-wal", "-shm", "-journal")):
             raise DatabaseCopyError("Destination has SQLite sidecars.")
         os.link(path, destination)
