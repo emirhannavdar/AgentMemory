@@ -52,11 +52,11 @@ The scan stores observations from committed code locally (`FORMAT = 11`; when up
 - **Local Branch History Preview** — Read-only `agentmemory git branches` inspecting commits unique to other local `refs/heads/*` branches outside `HEAD`.
 - **Portable Memory Export & Import** — `agentmemory export --format portable` and `agentmemory import --dry-run` with `schema_version = 1`, Error Memory support, canonical SHA-256 integrity checks, secret filtering, and single-transaction rollback.
 - **Dependency & Architecture Evolution** — Chronological `git dependency-history`, saved scan `git architecture --compare`, JS/TS relative imports, npm declaration groups (`dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`), Python CLI script discovery, and persistent HEAD vs historical scan coverage breakdowns.
-- **CLI & Setup Improvements** — `agentmemory setup --uvx`, `--dry-run` preview, `plugin list --json` / `plugin validate --json`, and Dashboard 60-result palette overflow hint.
+- **CLI & Setup Improvements** — `agentmemory setup --client vscode` (`.vscode/mcp.json`), `agentmemory setup --uvx`, `--dry-run` preview, `git branches --only-diverged`, `plugin list --json` / `plugin validate --json`, community TOML plugin examples, and Dashboard 60-result palette overflow hint.
 
 ## Connect an agent
 
-Run `agentmemory setup --client codex` (or `claude` / `cursor`; add `--uvx` for `uvx` launch mode) in the target worktree. Restart your client and approve the project server if prompted. The `0.3.0rc1` local MCP server exposes **16 tools** (`0.2.0` stable exposed 14), including nine read-only Git tools (`git_overview`, `git_findings`, `git_explain`, `git_onboarding`, `git_preflight`, `git_diff_preflight`, `git_architecture`, `git_architecture_diff`, and `git_dependency_history`) alongside decision, error, and session checkpoint tools. Try asking your agent:
+Run `agentmemory setup --client codex` (or `claude` / `cursor` / `vscode`; add `--uvx` for `uvx` launch mode) in the target worktree. Restart your client and approve the project server if prompted. The `0.3.0rc1` local MCP server exposes **16 tools** (`0.2.0` stable exposed 14), including nine read-only Git tools (`git_overview`, `git_findings`, `git_explain`, `git_onboarding`, `git_preflight`, `git_diff_preflight`, `git_architecture`, `git_architecture_diff`, and `git_dependency_history`) alongside decision, error, and session checkpoint tools. Try asking your agent:
 
 > Before editing, run git_diff_preflight on my staged changes and check saved Git findings for Redis. Cite the commit and manifest if available. If there is no evidence, say so. Do not save a decision.
 

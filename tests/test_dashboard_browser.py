@@ -143,7 +143,7 @@ def test_quick_start_and_agents(browser_page):
     page.keyboard.press("Enter")
     page.click("#detail .primary")
     page.wait_for_selector(".agentRow")
-    assert page.locator(".agentRow").count() == 3
+    assert page.locator(".agentRow").count() == 4
     assert "ui.sqlite3" in page.inner_text(".scopeSummary")
     page.locator(".agentRow button").first.click()
     command = page.evaluate("navigator.clipboard.readText()")

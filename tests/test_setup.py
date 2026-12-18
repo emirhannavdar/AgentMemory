@@ -28,10 +28,14 @@ def read_servers(path: Path, client: str) -> dict:
     text = path.read_text(encoding="utf-8")
     if client == "codex":
         return tomllib.loads(text)["mcp_servers"]
-    return json.loads(text)["mcpServers"]
+    return json.loads(text)["servers" if client == "vscode" else "mcpServers"]
 
 
-@pytest.mark.parametrize("client", ["codex", "claude", "cursor"])
+def _json_key(client: str) -> str:
+    return "servers" if client == "vscode" else "mcpServers"
+
+
+@pytest.mark.parametrize("client", ["codex", "claude", "cursor", "vscode"])
 def test_setup_registers_only_the_target_worktree_and_can_be_repeated(tmp_path, client):
     root = init_worktree(tmp_path / "target with spaces")
     (root / "agentmemory.py").write_text("raise ImportError('project module')", encoding="utf-8")
@@ -40,7 +44,8 @@ def test_setup_registers_only_the_target_worktree_and_can_be_repeated(tmp_path, 
     config.parent.mkdir(exist_ok=True)
     existing = (
         '# Keep this comment\n[mcp_servers.other]\ncommand = "other"\n'
-        if client == "codex" else '{"mcpServers":{"other":{"command":"other"}},"custom":true}'
+        if client == "codex"
+        else json.dumps({_json_key(client): {"other": {"command": "other"}}, "custom": True})
     )
     config.write_text(existing, encoding="utf-8")
     other = init_worktree(tmp_path / "other checkout")
@@ -64,6 +69,8 @@ def test_setup_registers_only_the_target_worktree_and_can_be_repeated(tmp_path, 
     assert registered["args"] == [
         "-I", "-m", "agentmemory.mcp_server", "--worktree", str(root), "--db", str(database),
     ]
+    if client in ("claude", "vscode"):
+        assert registered["type"] == "stdio"
     if client == "codex":
         assert config.read_text(encoding="utf-8").startswith(existing)
     else:
@@ -82,7 +89,7 @@ def test_setup_registers_only_the_target_worktree_and_can_be_repeated(tmp_path, 
     assert config.read_bytes() == before
 
 
-@pytest.mark.parametrize("client", ["codex", "claude", "cursor"])
+@pytest.mark.parametrize("client", ["codex", "claude", "cursor", "vscode"])
 @pytest.mark.parametrize("explicit_db", [True, False])
 def test_setup_upgrades_only_matching_legacy_args(tmp_path, monkeypatch, client, explicit_db):
     root = init_worktree(tmp_path / "project")
@@ -99,7 +106,7 @@ def test_setup_upgrades_only_matching_legacy_args(tmp_path, monkeypatch, client,
             f'args = {json.dumps(legacy, ensure_ascii=False)}\n'
         )
     else:
-        original = json.dumps({"mcpServers": {"agentmemory": entry}, "custom": True})
+        original = json.dumps({_json_key(client): {"agentmemory": entry}, "custom": True})
     config.write_text(original, encoding="utf-8")
     before = config.read_bytes()
     monkeypatch.setattr(setup_cli, "installation_checks", lambda *args, **kwargs: [])
@@ -122,14 +129,15 @@ def test_setup_upgrades_only_matching_legacy_args(tmp_path, monkeypatch, client,
     assert config.read_bytes() == updated
 
 
-@pytest.mark.parametrize("client", ["codex", "claude", "cursor"])
+@pytest.mark.parametrize("client", ["codex", "claude", "cursor", "vscode"])
 def test_setup_does_not_overwrite_an_existing_registration(tmp_path, monkeypatch, client):
     root = init_worktree(tmp_path / "target")
     config = root / CONFIG_PATHS[client]
     config.parent.mkdir(exist_ok=True)
     original = (
         b'[mcp_servers.agentmemory]\ncommand = "different"\n'
-        if client == "codex" else b'{"mcpServers":{"agentmemory":{"command":"different"}}}'
+        if client == "codex"
+        else json.dumps({_json_key(client): {"agentmemory": {"command": "different"}}}).encode("utf-8")
     )
     config.write_bytes(original)
     monkeypatch.setattr(setup_cli, "installation_checks", lambda *args, **kwargs: [])
@@ -174,7 +182,7 @@ def test_setup_reports_denied_registration_without_creating_config(tmp_path, mon
     assert not config.exists()
 
 
-@pytest.mark.parametrize("client", ["codex", "claude", "cursor"])
+@pytest.mark.parametrize("client", ["codex", "claude", "cursor", "vscode"])
 def test_setup_dry_run_previews_without_writing_config_or_git_exclude(tmp_path, monkeypatch, client):
     root = init_worktree(tmp_path / "dry-run-project")
     config = root / CONFIG_PATHS[client]
@@ -206,7 +214,7 @@ def test_setup_dry_run_previews_without_writing_config_or_git_exclude(tmp_path, 
     assert not called["checks"] and not called["download"]
 
 
-@pytest.mark.parametrize("client", ["codex", "claude", "cursor"])
+@pytest.mark.parametrize("client", ["codex", "claude", "cursor", "vscode"])
 def test_setup_uvx_registers_isolated_command_and_preserves_other_entries(tmp_path, monkeypatch, client):
     root = init_worktree(tmp_path / "uvx-project")
     relative = CONFIG_PATHS[client]
@@ -214,7 +222,8 @@ def test_setup_uvx_registers_isolated_command_and_preserves_other_entries(tmp_pa
     config.parent.mkdir(exist_ok=True)
     existing = (
         '# keep\n[mcp_servers.other]\ncommand = "other"\n'
-        if client == "codex" else '{"mcpServers":{"other":{"command":"other"}},"custom":true}'
+        if client == "codex"
+        else json.dumps({_json_key(client): {"other": {"command": "other"}}, "custom": True})
     )
     config.write_text(existing, encoding="utf-8")
     fake_uvx = str((tmp_path / "uvx-bin").resolve())

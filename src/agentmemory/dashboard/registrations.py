@@ -28,7 +28,7 @@ def _read_local(root: Path, relative: str) -> str:
     path = root / relative
     # Never consult per-user client settings, even in a Git-managed home.
     home = Path.home().resolve()
-    if root in (home, home / ".codex", home / ".cursor"):
+    if root in (home, home / ".codex", home / ".cursor", home / ".vscode"):
         raise ValueError
     if os.environ.get("CODEX_HOME") and path.parent == Path(os.environ["CODEX_HOME"]).absolute():
         raise ValueError
@@ -105,7 +105,7 @@ def registration(client: str, root: Path, database: Path) -> str:
         data = tomllib.loads(text) if codex else json.loads(text, object_pairs_hook=_unique_object)
         if not isinstance(data, dict):
             return "invalid"
-        entries = data.get("mcp_servers" if codex else "mcpServers", {})
+        entries = data.get("mcp_servers" if codex else ("servers" if client == "vscode" else "mcpServers"), {})
         if not isinstance(entries, dict):
             return "invalid"
         if SERVER_NAME not in entries:

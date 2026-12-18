@@ -66,7 +66,7 @@ def test_unverified_and_legacy(memory):
         assert "PRIVATE" not in json.dumps(agent_summary(memory))
 
 
-@pytest.mark.parametrize("client", ["codex", "cursor"])
+@pytest.mark.parametrize("client", ["codex", "cursor", "vscode"])
 def test_codex_and_cursor_disabled_and_legacy(memory, client):
     root = memory.directory
     config = root / CONFIG_PATHS[client]
@@ -86,9 +86,12 @@ def test_codex_and_cursor_disabled_and_legacy(memory, client):
             text = "\n".join(lines) + "\n"
         else:
             entry = {"command": sys.executable, "args": entry_args}
+            if client == "vscode":
+                entry["type"] = "stdio"
             if disabled:
                 entry["disabled"] = True
-            text = json.dumps({"mcpServers": {"agentmemory": entry}}, indent=2) + "\n"
+            key = "servers" if client == "vscode" else "mcpServers"
+            text = json.dumps({key: {"agentmemory": entry}}, indent=2) + "\n"
         config.write_text(text, encoding="utf-8")
         return config.read_bytes()
 
@@ -186,7 +189,7 @@ def test_uvx_registration_classification_and_tamper_rejection(memory, monkeypatc
     valid_args = uvx_server_args(root, memory.database)
 
     # Both bare "uvx" and resolved uvx executable path match when isolated args match.
-    for client, cmd in (("codex", fake_uvx), ("claude", "uvx"), ("cursor", fake_uvx)):
+    for client, cmd in (("codex", fake_uvx), ("claude", "uvx"), ("cursor", fake_uvx), ("vscode", "uvx")):
         register_client(client, root, cmd, valid_args)
     assert states(memory) == dict.fromkeys(CONFIG_PATHS, "matched")
 

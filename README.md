@@ -276,10 +276,10 @@ Pick a small change, check the discussion on the issue and follow the [fork-to-P
 
 | Start with | Task |
 | --- | --- |
-| A TOML plugin example | [#129 — Add community TOML guardrail and health-rule examples](https://github.com/emirhannavdar/AgentMemory/issues/129) |
-| A Git CLI filter | [#128 — Add `--only-diverged` filter to `agentmemory git branches`](https://github.com/emirhannavdar/AgentMemory/issues/128) |
+| A benchmark runner | [#124 — Add reproducible synthetic latency, budget, and guardrail benchmark runner](https://github.com/emirhannavdar/AgentMemory/issues/124) |
 | A dashboard improvement | [#130 — Add Copy CLI command button on Health and Decision Guardrail checks](https://github.com/emirhannavdar/AgentMemory/issues/130) |
-| An MCP client integration | [#131 — Add `--client vscode` setup support for `.vscode/mcp.json`](https://github.com/emirhannavdar/AgentMemory/issues/131) |
+| A UI usability tweak | [#41 — Add a copyable relative path to finding details](https://github.com/emirhannavdar/AgentMemory/issues/41) |
+| Multi-language discovery | [#132 — Add read-only Go (`go.mod`) and Rust (`Cargo.toml`) manifest dependency discovery](https://github.com/emirhannavdar/AgentMemory/issues/132) |
 
 For a deeper Git challenge, add a test for a reused file name or a workspace with ambiguous package references. Check the [contribution map](CONTRIBUTING.md#contribution-map) for more options.
 

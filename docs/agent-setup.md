@@ -18,7 +18,7 @@ The client decides whether to follow these instructions. Setup does not install 
 
 When saving a handoff, return the checkpoint ID and session ID to the user. In the next session pass exactly one ID to `session_resume`. A request for the latest checkpoint needs the session ID.
 
-For the [published 0.2.0 package](https://pypi.org/project/agentmemory-local/0.2.0/), use the following in your target Git worktree. Keep the tool environment installed. Replace `codex` with `claude` or `cursor` as appropriate.
+For the [published 0.2.0 package](https://pypi.org/project/agentmemory-local/0.2.0/), use the following in your target Git worktree. Keep the tool environment installed. Replace `codex` with `claude`, `cursor`, or `vscode` (`.vscode/mcp.json`, added in `0.3.0rc1`) as appropriate.
 
 ```sh
 uv tool install agentmemory-local==0.2.0
@@ -60,7 +60,7 @@ Codex's default workspace policy protects `.codex` and Git's metadata. If `setup
 
 ## What setup changes
 
-Codex uses the worktree's `.codex/config.toml`. Claude Code uses its `.mcp.json`. Cursor uses `.cursor/mcp.json` with an `mcpServers.agentmemory` entry. Setup adds only the AgentMemory entry, preserves other settings, and excludes the local file through Git's local ignore rules. Identical registrations can be checked again with the same command. If the file is tracked or an incompatible AgentMemory registration already exists, setup preserves it and reports the conflict. Client trust settings stay under the user's control. [Codex project MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml) · [Claude Code project scope](https://code.claude.com/docs/en/mcp#project-scope)
+Codex uses the worktree's `.codex/config.toml`. Claude Code uses its `.mcp.json`. Cursor uses `.cursor/mcp.json` with an `mcpServers.agentmemory` entry. VS Code (GitHub Copilot MCP / compatible extensions, `0.3.0rc1`) uses `.vscode/mcp.json` with a `servers.agentmemory` entry (`type: "stdio"`). Setup adds only the AgentMemory entry, preserves other settings, and excludes the local file through Git's local ignore rules. Identical registrations can be checked again with the same command. If the file is tracked or an incompatible AgentMemory registration already exists, setup preserves it and reports the conflict. Client trust settings stay under the user's control. [Codex project MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml) · [Claude Code project scope](https://code.claude.com/docs/en/mcp#project-scope)
 
 Run setup for each client in the same target worktree to use its shared local memory. First-time installation needs network access to fetch the source, Python and dependencies when they are absent. The running MCP server and SQLite database stay local. The first successful memory write creates the database if necessary. [Installation diagnostics](diagnostics.md) · [MCP tools and manual setup](MCP.md)
 

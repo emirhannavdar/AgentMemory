@@ -1,4 +1,4 @@
-const clientLabels = {codex:"Codex", claude:"Claude Code", cursor:"Cursor"};
+const clientLabels = {codex:"Codex", claude:"Claude Code", cursor:"Cursor", vscode:"VS Code"};
 const registrations = {
   matched:["Same memory", "The local launch settings match this worktree and database.", "healthy"],
   missing:["No local entry", "No AgentMemory entry was found here. Global settings were not checked."],

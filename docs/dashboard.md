@@ -22,7 +22,7 @@ The project selector accepts private links from other running local dashboards. 
 
 Skip **Quick start** on Overview or choose **View agents**. The browser remembers this choice for the current address. Reopen the guide from the book button in the header. **Agents** remains available in the sidebar.
 
-Check the project, absolute worktree and SQLite path before copying anything. A named project opened with `--project` uses its name within that database and has no Git or MCP registration checks. For Git projects, **Refresh** reads the three project files again. No global client settings or account identifiers are requested.
+Check the project, absolute worktree and SQLite path before copying anything. A named project opened with `--project` uses its name within that database and has no Git or MCP registration checks. For Git projects, **Refresh** reads the four local client config files (`.codex/config.toml`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`) again. No global client settings or account identifiers are requested.
 
 | Status | What to do |
 | --- | --- |

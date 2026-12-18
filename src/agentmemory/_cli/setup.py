@@ -18,6 +18,7 @@ class Client(str, Enum):
     codex = "codex"
     claude = "claude"
     cursor = "cursor"
+    vscode = "vscode"
 
 
 def _resolve_launch(root: Path, database: Path | None, *, use_uvx: bool) -> tuple[str, list[str]]:

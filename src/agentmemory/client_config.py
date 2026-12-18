@@ -9,8 +9,13 @@ from typing import Literal
 from .project import ProjectResolutionError, run_git
 
 
-ClientName = Literal["codex", "claude", "cursor"]
-CONFIG_PATHS = {"codex": ".codex/config.toml", "claude": ".mcp.json", "cursor": ".cursor/mcp.json"}
+ClientName = Literal["codex", "claude", "cursor", "vscode"]
+CONFIG_PATHS = {
+    "codex": ".codex/config.toml",
+    "claude": ".mcp.json",
+    "cursor": ".cursor/mcp.json",
+    "vscode": ".vscode/mcp.json",
+}
 SERVER_NAME = "agentmemory"
 
 
@@ -49,7 +54,7 @@ def _server_config(
     client: ClientName, original: bytes | None, command: str, args: list[str],
 ) -> bytes | None:
     text = (original or b"").decode("utf-8")
-    key = "mcp_servers" if client == "codex" else "mcpServers"
+    key = "mcp_servers" if client == "codex" else ("servers" if client == "vscode" else "mcpServers")
     if client == "codex":
         config = tomllib.loads(text)
     else:
@@ -80,7 +85,7 @@ def _server_config(
 
     if client != "codex":
         servers[SERVER_NAME] = {"command": command, "args": args}
-        if client == "claude":
+        if client in ("claude", "vscode"):
             servers[SERVER_NAME]["type"] = "stdio"
         return (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
