@@ -17,6 +17,28 @@ Which executable starts the application? Run `agentmemory git scan` once to refr
 
 The scanner reads declarations without importing modules or executing commands. It cannot verify installation or whether a target is callable. The map excludes malformed pairs and suspected secrets. When space runs out, the scanner prioritizes existing manifest facts and reports the number of additional valid aliases in `omitted_commands` when space permits.
 
+## Preview history unique to other local branches (source checkout)
+
+By default, saved Git scans, historical risk scores, and MCP responses inspect only ancestors of `HEAD`. When you want to check whether another local branch has commits outside `HEAD` (for example, an experiment or revert not yet merged), run the explicit, read-only CLI preview:
+
+```sh
+agentmemory git branches --limit 50 --max-branches 20 --json
+```
+
+This command reads strictly local `refs/heads/*` branches (excluding `HEAD`, remote-tracking refs, tags, and stashes), deduplicates commits shared by multiple branches, labels every example with `scope: "outside_head"`, and never fetches, switches branches, or writes to SQLite. When commit limits, branch limits, or shallow history apply, `exact_count` is `false` and `gaps` describes the limitation.
+
+Disposable example:
+
+```sh
+mkdir demo-branches && cd demo-branches
+git init && git commit --allow-empty -m "init"
+git checkout -b exp-cache && git commit --allow-empty -m "try cache"
+git checkout -
+agentmemory git branches --json
+```
+
+Saved multi-branch indexing and automatic background branch scanning remain out of scope for this preview.
+
 ## RC4 pre-change reviews
 
 [Preflight and onboarding](preflight.md) reuse the saved scan. Refresh RC3 caches once. Query possible inverse changes with `agentmemory git findings --kind inverse`. An exact reversal is a historical observation with an inferred relationship. Only human review can promote it to a decision. Source checkouts after 0.1.0 also add read-only [Git Architecture](git-architecture.md) reports (`git architecture` and `git_architecture`) over the same saved scan.

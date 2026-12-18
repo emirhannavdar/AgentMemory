@@ -4,6 +4,7 @@ import typer
 
 from ..git_intelligence.architecture.diff import compare_architecture
 from ..git_intelligence.architecture.service import analyze as analyze_architecture
+from ..git_intelligence.branches import DEFAULT_BRANCH_LIMIT, DEFAULT_COMMIT_LIMIT, MAX_BRANCH_LIMIT, MAX_COMMIT_LIMIT, preview_branches
 from ..git_intelligence.decision_links.service import change
 from ..git_intelligence.dependency_history import analyze_dependency_history
 from ..git_intelligence.preflight.diff_service import analyze_diff
@@ -17,6 +18,21 @@ ByteBudget = Annotated[int | None, typer.Option("--byte-budget", min=1024, max=3
 Files = Annotated[list[str], typer.Option("--file")]
 Depth = Annotated[int, typer.Option(min=1, max=2)]
 Budget = Annotated[int | None, typer.Option("--budget", min=1024, max=32768)]
+
+
+@git.command()
+def branches(
+    limit: Annotated[
+        int, typer.Option("--limit", min=1, max=MAX_COMMIT_LIMIT, help="Max commits to inspect per local branch.")
+    ] = DEFAULT_COMMIT_LIMIT,
+    max_branches: Annotated[
+        int, typer.Option("--max-branches", min=1, max=MAX_BRANCH_LIMIT, help="Max other local branches to inspect.")
+    ] = DEFAULT_BRANCH_LIMIT,
+    db: DatabaseOption = None,
+    as_json: Json = False,
+):
+    """Preview commits unique to other local refs/heads branches without changing the saved scan."""
+    run(db, as_json, lambda m: preview_branches(m, limit=limit, max_branches=max_branches))
 
 
 @git.command()
