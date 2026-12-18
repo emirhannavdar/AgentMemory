@@ -63,13 +63,11 @@ def local_changes(memory, config):
         raise ScanError("No commit to compare.")
     reader = Reader(checkout.root)
     tracked = {decode(p) for p in reader.git("ls-files", "-z", "--cached").split(b"\0")}
-    tree = reader.tree(checkout.commit, config["prefix"], config["quick"])
+    tree = reader.tree(checkout.commit, config["prefix"], config["quick"], config["exclude"])
     changed = []
     remaining = MAX_TOTAL
     for path, oid in tree.items():
         reader.check()
-        if config["exclude"] and path.startswith(config["exclude"] + "/"):
-            continue
         if path not in tracked:
             changed.append(dict(path=path, change="Removed from index"))
             continue

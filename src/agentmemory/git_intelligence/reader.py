@@ -78,6 +78,7 @@ class Reader:
         self.cancel = cancel or Event()
         self.deadline = monotonic() + 60
         self.gaps = set()
+        self.blob_skips = {}
         self.metrics = dict(
             processes=0,
             bytes=0,
@@ -151,7 +152,7 @@ class Reader:
         self.metrics["bytes"] += len(data)
         return bytes(data)
 
-    def tree(self, head, prefix, quick):
+    def tree(self, head, prefix, quick, exclude=""):
         files = {}
         for entry in self.git("ls-tree", "-rz", head).split(b"\0"):
             if not entry:
@@ -159,14 +160,14 @@ class Reader:
             meta, raw = entry.split(b"\t", 1)
             mode, _, oid = meta.split()
             path = decode(raw)
+            if not in_scope(path, prefix, quick) or (exclude and path.startswith(exclude + "/")):
+                continue
             if not mode.startswith(b"100") or not allowed(path):
                 self.metrics["skipped"] += 1
                 self.metrics["skip_breakdown"]["excluded_or_unsafe"] = (
                     self.metrics["skip_breakdown"].get("excluded_or_unsafe", 0) + 1
                 )
                 self.gaps.add("Excluded or unsafe paths")
-                continue
-            if not in_scope(path, prefix, quick):
                 continue
             if len(files) >= MAX_FILES:
                 self.gaps.add("File count limit")
@@ -178,15 +179,21 @@ class Reader:
             files[path] = oid.decode()
         return files
 
-    def blobs(self, ids, *, remaining=MAX_TOTAL):
+    def blobs(self, ids, *, remaining=None):
         if not ids:
             return
+        if remaining is None:
+            remaining = MAX_TOTAL
         batch = lambda keys: "".join(k + "\n" for k in keys).encode()
         sizes = self.git("cat-file", "--batch-check", stdin=batch(ids))
         wanted = []
         for row in sizes.splitlines():
             fields = row.split()
             if len(fields) != 3 or fields[1] != b"blob" or int(fields[2]) > min(remaining, MAX_FILE):
+                reason = "unavailable"
+                if len(fields) == 3 and fields[1] == b"blob":
+                    reason = "oversized" if int(fields[2]) > MAX_FILE else "byte_limit"
+                self.blob_skips[fields[0].decode()] = reason
                 self.gaps.add("Missing or oversized blobs")
                 continue
             remaining -= int(fields[2])

@@ -45,6 +45,14 @@ For committed `package.json` manifests, discovery retains the flat `dependencies
 
 When a package moves between sections or changes multi-section membership (for example, `devDependencies` to `dependencies`, or `dependencies` + `peerDependencies` to `dependencies`) without leaving `package.json`, history records a `group_changed` observation (`old_group`/`new_group` alongside `old_groups`/`new_groups`) rather than a removal from the project. Limits: only standard semver/range syntax is retained in stored constraints (URLs, local/relative paths such as `./pkg` or `../pkg`, and VCS/file/workspace locators are omitted), raw `scripts` commands are never retained, and static declarations do not verify lockfile-resolved versions.
 
+## Why was a scan partial? (source checkout)
+
+Open **Discover this project** or run `agentmemory git status --json`. Read `coverage` and `history_coverage` for persistent counts, including on cache hits. Refresh older snapshots once with `agentmemory git scan` after upgrading to snapshot format 11; saved decisions remain untouched.
+
+- The total number of current paths in scope is `inspected + skipped`. Inspected paths include fully and partially inspected paths. Quick mode, prefix, and excluded directory filters apply before counting.
+- Each skipped HEAD path contributes once to `skip_breakdown`. Reasons include excluded or unsafe paths, the file count limit, oversized or unavailable blobs, the byte limit, binary data, encoding or line limits, and malformed input. Two paths sharing a blob count separately. `partial_breakdown` covers usable but incomplete results.
+- `history_coverage` counts excluded or out-of-scope change records, changes beyond the per-commit cap, and distinct limited historical manifest versions by path and blob. These units are separate from HEAD totals. Counts contain no excluded filenames or contents.
+
 ## RC4 pre-change reviews
 
 [Preflight and onboarding](preflight.md) reuse the saved scan. Refresh RC3 caches once. Query possible inverse changes with `agentmemory git findings --kind inverse`. An exact reversal is a historical observation with an inferred relationship. Only human review can promote it to a decision. Source checkouts after 0.1.0 also add read-only [Git Architecture](git-architecture.md) reports (`git architecture` and `git_architecture`) over the same saved scan.

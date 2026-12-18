@@ -29,6 +29,12 @@ function scopeControls(config, run) {
   return {panel,values};
 }
 
+function showScanCounts(title, counts) {
+  const reasons = Object.entries(counts || {}).filter(([, count]) => count > 0)
+    .map(([reason, count]) => count + " " + reason.replaceAll("_", " "));
+  if (reasons.length) surface.append(element("p", title + " — " + reasons.join(" / "), "meta"));
+}
+
 async function showDiscovery() {
   const current = generation;
   const live = element("p","Reading scan status…","meta");
@@ -73,10 +79,13 @@ async function showDiscovery() {
       if (info.coverage) {
         const c = info.coverage;
         const parts = [c.inspected + " inspected"];
-        if (c.partially_inspected) parts.push(c.partially_inspected + " partial");
+        if (c.partially_inspected) parts.push("including " + c.partially_inspected + " partial");
         if (c.skipped) parts.push(c.skipped + " skipped");
         surface.append(element("p","Snapshot coverage: " + parts.join(" / "),"meta"));
+        showScanCounts("Skipped at HEAD", c.skip_breakdown);
+        showScanCounts("Partially inspected at HEAD", c.partial_breakdown);
       }
+      showScanCounts("History only", info.history_coverage);
       if (info.gaps.length) surface.append(element("p",info.gaps.join(", "),"warning"));
     }
     surface.append(element("p","Read committed files and Git history at HEAD. Unsaved edits stay out. Structural results and short subjects stay in local SQLite. Clear scans removes them across linked worktrees."));

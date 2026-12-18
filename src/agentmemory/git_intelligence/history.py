@@ -100,6 +100,7 @@ def read_batch(reader, commits, prefix, exclude):
             oid,
             dict(
                 excluded=skipped != reader.metrics.get("skipped_changes", 0),
+                skipped_changes=reader.metrics.get("skipped_changes", 0) - skipped,
                 subject=subject,
                 target=target[1] if target else None,
                 reason=safe(reason[1]) if reason else "",

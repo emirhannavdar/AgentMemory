@@ -79,7 +79,12 @@ def records_for(reader, db, project, listing, prefix, exclude, shallow, token):
             changes += len(value["changes"])
             if changes > 25000:
                 raise ScanError("Change limit reached. Narrow the directory or commit window.")
-            value["gaps"] = sorted(reader.gaps)
+            # Cache only this commit's gaps, never those inherited from a wider window.
+            value["gaps"] = []
+            if value["excluded"]:
+                value["gaps"].append("Excluded changes")
+            if value["total"] > len(value["changes"]):
+                value["gaps"].append("Large change truncated")
             values.append((keys[oid], value))
             records[oid].update(value)
         cache.save(db, project, values, token)
@@ -176,7 +181,7 @@ def source_facts(reader, db, project, tree, records, token):
             partial_breakdown[reason] = partial_breakdown.get(reason, 0) + 1
         else:
             unparsed_skipped += 1
-            category = skip_categories.get(limitation, "other")
+            category = reader.blob_skips.get(blob, skip_categories.get(limitation, "other"))
             skip_breakdown[category] = skip_breakdown.get(category, 0) + 1
 
     reader.metrics["fully_inspected"] = fully_inspected
@@ -184,6 +189,17 @@ def source_facts(reader, db, project, tree, records, token):
     reader.metrics["inspected"] = fully_inspected + partially_inspected
     reader.metrics["skipped"] += unparsed_skipped
     return facts
+
+
+def history_coverage(records, tree, facts):
+    """History counts use change records and distinct non-HEAD manifest versions."""
+    return {
+        "skipped_changes": sum(record["skipped_changes"] for record in records.values()),
+        "truncated_changes": sum(record["total"] - len(record["changes"]) for record in records.values()),
+        "limited_manifest_versions": sum(
+            tree.get(path) != blob and "limitation" in fact for (path, blob), fact in facts.items()
+        ),
+    }
 
 
 def scan(memory, *, cancel=None, **kwargs):
@@ -211,9 +227,7 @@ def scan(memory, *, cancel=None, **kwargs):
             return dict(last, cached=True, metrics=reader.metrics, coverage=stored_coverage, branch=branch)
         prefix, exclude = config["prefix"], config["exclude"]
         records = records_for(reader, db, project, listing, prefix, exclude, shallow, token)
-        tree = reader.tree(head, prefix, config["quick"])
-        if exclude:
-            tree = {p: b for p, b in tree.items() if not p.startswith(exclude + "/")}
+        tree = reader.tree(head, prefix, config["quick"], exclude)
         facts = source_facts(reader, db, project, tree, records, token)
         manifests = {
             k: set(v["dependencies"])
@@ -272,6 +286,7 @@ def scan(memory, *, cancel=None, **kwargs):
             cached=False,
             metrics=reader.metrics,
             coverage=snapshot_coverage(reader.metrics),
+            history_coverage=history_coverage(records, tree, facts),
             state="partial" if reader.gaps else "current",
         )
         validate()

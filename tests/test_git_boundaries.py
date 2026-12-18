@@ -21,6 +21,112 @@ from agentmemory.git_intelligence.service import clear, report, review, scan, st
 from agentmemory.project import ProjectResolutionError, resolve_git_project
 
 
+def test_scan_skip_counts_separate_history_and_current_paths(project, monkeypatch):
+    from typer.testing import CliRunner
+    from agentmemory.cli import app
+    from agentmemory.git_intelligence.reader import MAX_FILE
+
+    root = project.directory
+    manifest = root / "package.json"
+    manifest.write_text("{invalid-old")
+    secret = root / "secret-demo.pem"
+    secret.write_text("never-reveal-this")
+    commit(root, "Initial files")
+    manifest.write_text("{invalid-new")
+    (root / "binary.dat").write_bytes(b"abc\x00def")
+    (root / "big.txt").write_bytes(b"x" * (MAX_FILE + 1))
+    (root / "valid.py").write_text("pass")
+    commit(root, "Add mixed paths")
+    cold = scan(project)
+    warm = scan(project)
+    assert warm["cached"]
+    (root / "valid.py").write_text("x = 1")
+    commit(root, "Refresh")
+    refreshed = scan(project)
+    monkeypatch.chdir(root)
+    cli = CliRunner().invoke(app, ["git", "status", "--db", str(project.database), "--json"])
+    assert cli.exit_code == 0
+    for result in (cold, warm, refreshed, status(project), json.loads(cli.stdout)):
+        counts = result["coverage"]
+        assert counts["skip_breakdown"] == {
+            "binary": 1, "oversized": 1, "excluded_or_unsafe": 1, "malformed": 1
+        }
+        assert counts["skipped"] == sum(counts["skip_breakdown"].values()) == 4
+        assert counts["inspected"] == 1
+        assert result["history_coverage"] == {
+            "skipped_changes": 1, "truncated_changes": 0, "limited_manifest_versions": 1
+        }
+    for marker in (secret.name, "never-reveal-this"):
+        assert marker not in cli.stdout
+        assert marker.encode() not in project.database.read_bytes()
+    quick = scan(project, quick=True, limit=1)
+    assert quick["coverage"]["skip_breakdown"] == {"malformed": 1}
+    assert not any(quick["history_coverage"].values())
+
+
+def test_scan_coverage_shared_blobs_limits_prefix_exclude_and_narrow_cache(project, monkeypatch):
+    from agentmemory.dashboard.data import Dashboard
+    from agentmemory.git_intelligence import reader as git_reader
+
+    root = project.directory
+    # Two paths sharing the exact same binary blob must count separately in skip_breakdown.
+    shared_bin = b"\x00shared-binary-blob"
+    (root / "pkg").mkdir()
+    (root / "pkg/generated").mkdir()
+    (root / "pkg/a.bin").write_bytes(shared_bin)
+    (root / "pkg/b.bin").write_bytes(shared_bin)
+    (root / "pkg/longline.txt").write_text("a" * 17000, encoding="utf-8")
+    (root / "pkg/ok.py").write_text("x = 1\n", encoding="utf-8")
+    (root / "pkg/generated/ignored.pem").write_text("excluded-dir-secret", encoding="utf-8")
+    commit(root, "Add shared binary, longline, ok, and excluded generated dir")
+
+    # Exclude pkg/generated -> ignored.pem is out of scope, NOT counted as excluded_or_unsafe.
+    scoped = scan(project, prefix="pkg", exclude="pkg/generated")
+    assert scoped["coverage"]["inspected"] == 1
+    assert scoped["coverage"]["skip_breakdown"] == {"binary": 2, "encoding_or_line_limit": 1}
+    assert scoped["coverage"]["skipped"] == 3
+
+    # Narrower scan after a wider scan with excluded changes must not inherit gaps from older commits.
+    (root / "root_secret.pem").write_text("top-secret", encoding="utf-8")
+    commit(root, "Touch root secret")
+    (root / "pkg/clean.py").write_text("clean = True\n", encoding="utf-8")
+    commit(root, "Clean commit inside pkg")
+    wider = scan(project, limit=3)
+    assert "Excluded changes" in wider["gaps"]
+    narrow = scan(project, limit=1)
+    assert "Excluded changes" not in narrow["gaps"]
+    assert narrow["history_coverage"]["skipped_changes"] == 0
+
+    # File count limit and total byte limit categories are distinct and non-overlapping.
+    (root / "pkg/f1.txt").write_text("1" * 400, encoding="utf-8")
+    (root / "pkg/f2.txt").write_text("2" * 400, encoding="utf-8")
+    (root / "pkg/f3.txt").write_text("3" * 400, encoding="utf-8")
+    commit(root, "Add files for file_limit and byte_limit checks")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(git_reader, "MAX_FILES", 2)
+        capped_files = scan(project, prefix="pkg")
+        assert capped_files["coverage"]["skip_breakdown"].get("file_limit", 0) >= 1
+        assert capped_files["coverage"]["skipped"] == sum(capped_files["coverage"]["skip_breakdown"].values())
+
+    # Byte limit with fresh cache on a clean repo
+    with monkeypatch.context() as mp:
+        mp.setattr(git_reader, "MAX_TOTAL", 500)
+        mp.setattr(git_reader, "MAX_FILE", 1000)
+        # Fresh DB to ensure blobs are uncached before hitting MAX_TOTAL
+        fresh = Dashboard(root, project.scope, project.database.with_name("byte-limit.sqlite3"))
+        capped_bytes = scan(fresh, prefix="pkg")
+        assert capped_bytes["coverage"]["skip_breakdown"].get("byte_limit", 0) >= 1
+        assert capped_bytes["coverage"]["skipped"] == sum(capped_bytes["coverage"]["skip_breakdown"].values())
+        # Refreshing after a tiny edit reuses cached blobs and maintains exact total invariant.
+        (root / "pkg/tiny.py").write_text("y = 2\n", encoding="utf-8")
+        commit(root, "Tiny edit after byte_limit scan")
+        refreshed_bytes = scan(fresh, prefix="pkg")
+        cov = refreshed_bytes["coverage"]
+        assert cov["skipped"] == sum(cov["skip_breakdown"].values())
+        assert cov["inspected"] == cov["fully_inspected"] + cov["partially_inspected"]
+
+
 def test_scope_and_rewrites(project, tmp_path):
     root = project.directory
     seed(project)
