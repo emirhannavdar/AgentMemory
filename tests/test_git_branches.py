@@ -83,11 +83,16 @@ def test_branch_preview_dedup_exclusions_and_read_only_invariants(tmp_path, monk
     (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
     work_before = (repo / "app.py").read_text(encoding="utf-8")
 
-    # Run via CLI --json
+    # The default CLI prints an indented report. --json uses compact JSON.
     monkeypatch.chdir(repo)
-    res = CliRunner().invoke(app, ["git", "branches", "--db", str(db_path), "--json"])
+    args = ["git", "branches", "--db", str(db_path)]
+    runner = CliRunner()
+    res = runner.invoke(app, [*args, "--json"])
     assert res.exit_code == 0, res.output
     data = json.loads(res.output)
+    plain = runner.invoke(app, args)
+    assert plain.exit_code == 0, plain.output
+    assert json.loads(plain.output) == data
 
     assert data["mode"] == "preview"
     assert data["scope"] == "outside_head"
@@ -106,6 +111,13 @@ def test_branch_preview_dedup_exclusions_and_read_only_invariants(tmp_path, monk
     assert branch_map["merged-feature"]["commits_outside_head"] == 0
     assert branch_map["exp/alpha"]["commits_outside_head"] == 1
     assert branch_map["exp/beta+extra"]["commits_outside_head"] == 2
+
+    # Filtering changes only the displayed rows, including when a gap is reported.
+    expected = [row for row in data["branches"] if row["branch"] != "merged-feature"]
+    for options in ([], ["--json"]):
+        filtered = runner.invoke(app, [*args, "--only-diverged", *options])
+        assert filtered.exit_code == 0, filtered.output
+        assert json.loads(filtered.output) == {**data, "branches": expected}
 
     examples_by_sha = {e["commit"]: e for e in data["examples"]}
     assert set(examples_by_sha) == {shared_sha, beta_sha}
@@ -136,6 +148,7 @@ def test_branch_preview_truncation_empty_and_shallow(tmp_path):
     assert empty_out["state"] == "empty"
     assert empty_out["unique_commits_outside_head"] == 0
     assert empty_out["exact_count"] is True
+    assert preview_branches(dash_empty, only_diverged=True) == empty_out
     assert not db_empty.exists()
 
     # 2. Small limit truncation must never claim exact_count=True

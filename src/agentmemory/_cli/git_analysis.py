@@ -9,7 +9,6 @@ from ..git_intelligence.decision_links.service import change
 from ..git_intelligence.dependency_history import analyze_dependency_history
 from ..git_intelligence.preflight.diff_service import analyze_diff
 from ..git_intelligence.preflight.service import analyze
-from ..git_intelligence.reader import ScanError
 from .context import DatabaseOption
 from .git import Json, run
 from .git_packages import git
@@ -28,11 +27,18 @@ def branches(
     max_branches: Annotated[
         int, typer.Option("--max-branches", min=1, max=MAX_BRANCH_LIMIT, help="Max other local branches to inspect.")
     ] = DEFAULT_BRANCH_LIMIT,
+    only_diverged: Annotated[
+        bool, typer.Option("--only-diverged", help="Show only branches with commits outside HEAD.")
+    ] = False,
     db: DatabaseOption = None,
     as_json: Json = False,
 ):
     """Preview commits unique to other local refs/heads branches without changing the saved scan."""
-    run(db, as_json, lambda m: preview_branches(m, limit=limit, max_branches=max_branches))
+    run(
+        db,
+        as_json,
+        lambda m: preview_branches(m, limit=limit, max_branches=max_branches, only_diverged=only_diverged),
+    )
 
 
 @git.command()

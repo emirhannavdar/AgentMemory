@@ -25,6 +25,8 @@ By default, saved Git scans, historical risk scores, and MCP responses inspect o
 agentmemory git branches --limit 50 --max-branches 20 --json
 ```
 
+Use `agentmemory git branches --only-diverged --json` to list only branches with commits outside `HEAD`. The filter applies after inspection. Merged and identical branches still count toward `--max-branches` and the summary, and any gaps remain visible.
+
 This command reads strictly local `refs/heads/*` branches (excluding `HEAD`, remote-tracking refs, tags, and stashes), deduplicates commits shared by multiple branches, labels every example with `scope: "outside_head"`, and never fetches, switches branches, or writes to SQLite. When commit limits, branch limits, or shallow history apply, `exact_count` is `false` and `gaps` describes the limitation.
 
 Disposable example:

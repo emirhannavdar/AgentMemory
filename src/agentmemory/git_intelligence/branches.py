@@ -29,6 +29,7 @@ def preview_branches(
     *,
     limit: int = DEFAULT_COMMIT_LIMIT,
     max_branches: int = DEFAULT_BRANCH_LIMIT,
+    only_diverged: bool = False,
 ) -> dict:
     """Preview commits reachable from other local refs/heads/* branches but outside HEAD.
 
@@ -286,7 +287,7 @@ def preview_branches(
         "branches_with_unique_commits": len(active_branches),
         "unique_commits_outside_head": count,
         "excluded_paths": excluded_paths_total,
-        "branches": branch_summaries,
+        "branches": active_branches if only_diverged else branch_summaries,
         "examples": examples,
         "gaps": sorted(gaps),
         "message": message,
