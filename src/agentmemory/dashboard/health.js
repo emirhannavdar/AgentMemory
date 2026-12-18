@@ -79,7 +79,8 @@ async function showHealth() {
     filter.add(new Option("All checks", "all"));
     filter.add(new Option("Needs review", "review"));
     filter.add(new Option("Healthy", "healthy"));
-    actions.append(filter, scan);
+    const copy = copyAnalysis("Copy CLI command", () => "agentmemory health --json", actions);
+    actions.append(filter, scan, copy);
     summary.append(label, actions);
     surface.replaceChildren(summary);
     const decisions = new Map((groups.Decisions || []).map(item => [item.id, item]));

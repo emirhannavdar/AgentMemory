@@ -293,6 +293,28 @@ def test_copy_checkpoint_and_health_filters(browser_page):
     assert page.locator(".checkRow .warning").count() == 0
 
 
+def test_copy_health_cli_command(browser_page):
+    page = browser_page
+    page.context.grant_permissions(["clipboard-write", "clipboard-read"])
+    page.click("#health")
+    copy = page.locator(".healthSummary .actions").get_by_role("button", name="Copy CLI command")
+    copy.click()
+    page.wait_for_selector("#toast:text-is('Copied')")
+    assert page.evaluate("navigator.clipboard.readText()") == "agentmemory health --json"
+
+    page.set_viewport_size(dict(width=375, height=820))
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size(dict(width=1280, height=820))
+    page.click("#theme")
+    page.set_viewport_size(dict(width=375, height=820))
+    page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+    copy.click()
+    field = page.get_by_role("textbox", name="Copy CLI command")
+    assert field.input_value() == "agentmemory health --json"
+    assert field.evaluate("el => el.selectionStart === 0 && el.selectionEnd === el.value.length")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def test_token_period_and_keyboard_on_chart(browser_page):
     page = browser_page
     page.route("**/api/usage", lambda route: route.fulfill(json={

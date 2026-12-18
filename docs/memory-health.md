@@ -10,6 +10,8 @@ agentmemory health --db ./memory.sqlite3 --project sample
 
 ![Memory health showing a conflict and links to two decisions](assets/memory-health.png)
 
+**Copy CLI command** copies only `agentmemory health --json`, even when reviewing a decision guardrail. Run it from the intended worktree. If the browser blocks clipboard access, copy the selected command manually.
+
 The scan runs on demand. **Run again** takes a new snapshot. Refresh the main list after edits from another process. Open an affected ID to inspect its decision, compare alternatives or review the history before archiving. No scan changes records, runs repairs or creates a backup.
 
 ## Reading the results
