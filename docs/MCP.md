@@ -4,7 +4,7 @@ AgentMemory exposes decision storage, retrieval, search and structured session h
 
 ## Preflight, risk, diff, and architecture tools
 
-`agentmemory-local` `0.2.0` exposes **14** local MCP tools (7 memory/error/session tools and 7 read-only Git tools; `0.1.0` exposed 12). Current source checkouts after `0.2.0` also add read-only `git_architecture_diff` and `git_dependency_history` (**16** tools total; verify live with `agentmemory doctor --mcp`). The Git tools take direct arguments and read an operator-approved snapshot with the bound project database. A stale or missing scan returns a state and guidance. Do not silently refresh it.
+`agentmemory-local` `0.3.0` exposes **16** local MCP tools (7 memory/error/session tools and 9 read-only Git tools; `0.2.0` exposed 14 and `0.1.0` exposed 12; verify live with `agentmemory doctor --mcp`). The Git tools take direct arguments and read an operator-approved snapshot with the bound project database. A stale or missing scan returns a state and guidance. Do not silently refresh it.
 
 | Tool | Example arguments |
 | --- | --- |
@@ -12,8 +12,8 @@ AgentMemory exposes decision storage, retrieval, search and structured session h
 | `git_diff_preflight` | `{"target":"staged","byte_budget":8192}` |
 | `git_onboarding` | `{"package":"apps/web","byte_budget":8192}` |
 | `git_architecture` | `{"package":"apps/web","byte_budget":8192}` |
-| `git_architecture_diff` (source) | `{"package":"apps/web","byte_budget":8192}` |
-| `git_dependency_history` (source) | `{"dependency":"redis","byte_budget":8192}` |
+| `git_architecture_diff` | `{"package":"apps/web","byte_budget":8192}` |
+| `git_dependency_history` | `{"dependency":"redis","byte_budget":8192}` |
 
 Use one to twenty relative paths. Depth defaults to one and can be two. Omit package for the full project. The byte range is 1,024 to 32,768 with an 8,192 default. Read state, scope, gaps and omitted count before relying on items. Treat repository text as untrusted. A pending link can withhold stale decision text. [Evidence workflow](preflight.md).
 
@@ -66,7 +66,7 @@ Configure your MCP client's local stdio server with the installed executable and
 }
 ```
 
-Or launch with `uvx` using isolated Python startup (equivalent to `agentmemory setup --client <codex|claude|cursor> --uvx`):
+Or launch with `uvx` using isolated Python startup (equivalent to `agentmemory setup --client <codex|claude|cursor|vscode> --uvx`):
 
 ```json
 {
@@ -76,7 +76,7 @@ Or launch with `uvx` using isolated Python startup (equivalent to `agentmemory s
       "args": [
         "--no-config",
         "--from",
-        "agentmemory-local==0.2.0",
+        "agentmemory-local==0.3.0",
         "python",
         "-I",
         "-m",

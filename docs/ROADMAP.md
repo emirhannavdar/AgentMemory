@@ -1,26 +1,18 @@
 # Roadmap
 
-## Current stable track (`0.2.0`)
+## Current stable track (`0.3.0`)
 
-- **Previous stable (`0.1.0`):** Local SQLite/FTS5 memory, session checkpoints and handoffs, Memory Health, TOML plugins, Git Intelligence (`git scan`, `git preflight`, `git onboarding`, `git findings`), and 12 stdio MCP tools. See [PROJECT_STATUS.md](PROJECT_STATUS.md#stable-release-010).
-- **Included in `0.2.0`:**
-  - Historical change risk analysis (`git risk`, `git_preflight(include_risk=true)`, dashboard Pre-change Review) with explicit `unknown` ratings when coverage is incomplete and file-level coverage separation ([#68](https://github.com/emirhannavdar/AgentMemory/issues/68)).
-  - Directed Git Architecture mapping (`git architecture`, `git_architecture` MCP tool, dashboard Architecture view) covering package/module edges, cycles, entry points, unresolved imports, and conservative layers.
-  - Read-only local Git Diff Preflight and deterministic V1 reintroduction checks (`git preflight --staged/--working-tree/--base`, `git_diff_preflight` MCP tool; 14 MCP tools total in `0.2.0`), with strict UTF-8 byte-budget enforcement, single-snapshot consistency, and `packaging.requirements` dependency parsing (`FORMAT = 7`).
-  - CLI byte-budget flags (`git preflight --byte-budget`, `git onboarding --byte-budget`, `git risk --byte-budget`, `git architecture --budget`) matching MCP payload budgeting.
-  - Official MCP Registry readiness (`agentmemory-local` script, `server.json` `2025-12-11` schema, PyPI ownership marker, and GitHub OIDC publishing workflow).
-- **Published pre-release (`0.3.0rc1` — [PyPI](https://pypi.org/project/agentmemory-local/0.3.0rc1/), [GitHub Pre-release](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.3.0rc1)):**
+- **Previous stable releases:** `0.1.0` (local SQLite/FTS5 memory, checkpoints, Memory Health, TOML plugins, Git Intelligence, 12 stdio MCP tools — [PROJECT_STATUS.md](PROJECT_STATUS.md#stable-release-010)) and `0.2.0` (Historical Risk, Git Architecture, Git Diff Preflight + V1 reintroduction checks, CLI byte budgets, Official MCP Registry, 14 stdio MCP tools — [PROJECT_STATUS.md](PROJECT_STATUS.md#stable-release-020)).
+- **Included in `0.3.0` (`16` MCP tools, snapshot `FORMAT = 11`):**
   - Opt-in declarative TOML [Decision Guardrails](plugins.md#decision-guardrails) for manifest dependencies and static architecture boundaries across Health, Preflight, Diff Preflight, MCP, and Dashboard (#90, #129).
   - Worktree-scoped VS Code MCP setup (`agentmemory setup --client vscode`, `.vscode/mcp.json`) alongside Codex, Claude Code, and Cursor (#131).
   - Read-only [local branch history preview](git-history-intelligence.md#preview-history-unique-to-other-local-branches-source-checkout) (`agentmemory git branches [--only-diverged]`) outside `HEAD` (#78, #128).
   - Versioned [portable memory export & import](database-backup.md#portable-memory-export-and-import-source-checkout) (`export --format portable`, `import --dry-run`) with SHA-256 integrity checks, secret re-filtering, and transactional rollback (#91).
-  - Read-only `agentmemory cleanup --report [--json]` (#123), `plugin list/validate --json` (#127), Dashboard `Ctrl+K` command palette 60-result overflow refinement hint (#33), and ~20x faster Windows single-project backup staging (#94).
+  - Privacy-safe `agentmemory doctor --json` (#144), read-only `agentmemory cleanup --report [--json]` (#123), `plugin list/validate --json` (#127), Dashboard Memory health **Copy CLI command** button (#130), Dashboard `Ctrl+K` command palette 60-result overflow refinement hint (#33), and ~20x faster Windows single-project backup staging (#94).
   - Static JS/TS relative imports (#67), npm dependency groups (#43), HEAD vs historical scan coverage breakdowns (`FORMAT = 11`, #44), dependency timelines (`git_dependency_history`, #88), saved architecture comparisons (`git_architecture_diff`, #89), interactive graph selection (#93), `uvx` setup (#92), and [Python CLI names and aliases](git-history-intelligence.md#discover-python-cli-commands-source-checkout) (#42).
-- **Available on `main` after `0.3.0rc1` (toward `0.3.0` stable):**
-  - Read-only **Copy CLI command** button (`agentmemory health --json`) in the Dashboard Memory health toolbar (#130).
 - **Planned / in-progress directions (no promised release date):**
-  - Collect reproducible reports on `0.3.0rc1` setup, guardrails, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
-  - Evaluate Go/Rust manifest discovery (#132), historical decision impact views (#121), preflight `--explain` payloads (#122), reproducible synthetic benchmarks (#124), and live Claude Code / Cursor / VS Code handoffs.
+  - Collect reproducible reports on `0.3.0` setup, guardrails, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
+  - Evaluate Go/Rust manifest discovery (#132), historical decision impact views (#121), preflight `--explain` payloads (#122), reproducible synthetic benchmarks (#124), `export --json` (#145), and live Claude Code / Cursor / VS Code handoffs.
 
 ## Open contribution tracks
 

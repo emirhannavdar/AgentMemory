@@ -2,7 +2,16 @@
 
 ## Unreleased
 
+## v0.3.0
+
+Stable release expanding AgentMemory to **16 MCP tools** (`git_architecture_diff` and `git_dependency_history` added alongside the 14 tools from `0.2.0`), **Decision Guardrails**, **VS Code MCP setup (`.vscode/mcp.json`)**, **Portable Memory Export & Import**, **Local Branch History Preview**, and snapshot format **`FORMAT = 11`**. Run `agentmemory git scan` once after upgrading from `0.2.0` to refresh saved Git snapshots; saved decisions, Error Memory, checkpoints, and backups are preserved.
+
+Includes everything shipped in `v0.3.0rc1` plus two community improvements:
+
+- Add privacy-safe `--json` output to `agentmemory doctor` (`ok` boolean + ordered `checks` with local path/exception redaction and exit-code preservation across `--db`, `--semantic`, and `--mcp`) (#144, PR #147 by `@k48561276-a11y`).
 - Add **Copy CLI command** button to the Dashboard **Memory health** toolbar copying literal `agentmemory health --json` with accessible clipboard fallback (#130, PR #142 by `@exitliqllm`).
+
+Thanks to external contributors `@abubokkor-cse` (#119, #120), `@k48561276-a11y` (#135, #137, #140, #147), and `@exitliqllm` (#138, #142)!
 
 ## v0.3.0rc1
 

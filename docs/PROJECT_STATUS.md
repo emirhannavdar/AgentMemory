@@ -1,6 +1,13 @@
 # Project status
 
-Updated **2026-12-18**. Current stable PyPI release **0.2.0** (`14` MCP tools). Latest pre-release candidate **0.3.0rc1** is live on PyPI and GitHub Pre-releases (`16` MCP tools, snapshot `FORMAT = 11`). Phase 2 host validation continues.
+Updated **2026-12-18**. Preparing stable PyPI & Official MCP Registry release **0.3.0** (`16` MCP tools, snapshot `FORMAT = 11`). Previous stable release **0.2.0** (`14` MCP tools) and pre-release candidate **0.3.0rc1** are live on PyPI. Phase 2 host validation continues.
+
+## Stable release 0.3.0 (in preparation)
+
+Prepared on `release/0.3.0` (`pyproject.toml`, `server.json`, `README.md`, `docs/PYPI.md`, `docs/MCP.md`, `docs/agent-setup.md`, and `docs/redis-walkthrough.md` aligned to `0.3.0`, exposing all **16** local MCP tools and snapshot `FORMAT = 11`). Includes everything validated in `0.3.0rc1` plus two community PRs merged cleanly on `main`:
+
+- **Dashboard Memory health Copy CLI command (#130, PR #142 by `@exitliqllm`)** — Copies literal `agentmemory health --json` with accessible clipboard fallback and mobile/theme regressions.
+- **Privacy-safe `agentmemory doctor --json` (#144, PR #147 by `@k48561276-a11y`)** — Structured `ok` + ordered `checks` output with local path/exception redaction and exit-code preservation across `--db`, `--semantic`, and `--mcp`.
 
 ## Release candidate 0.3.0rc1
 
