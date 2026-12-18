@@ -1,6 +1,17 @@
 # Project status
 
-Updated **2026-12-18**. Current stable PyPI release **0.2.0** (`14` MCP tools). Source checkout prepares **0.3.0rc1** candidate capabilities (`16` MCP tools; not yet published). Phase 2 host validation continues.
+Updated **2026-12-18**. Current stable PyPI release **0.2.0** (`14` MCP tools). Preparing pre-release candidate **0.3.0rc1** (`16` MCP tools, snapshot `FORMAT = 11`; not yet published). Phase 2 host validation continues.
+
+## Release candidate 0.3.0rc1 (in preparation)
+
+Release candidate prepared on `release/0.3.0rc1` (`pyproject.toml` and `server.json` set to `0.3.0rc1`, exposing all **16** local MCP tools and snapshot `FORMAT = 11`). Refresh older saved Git scans once with `agentmemory git scan` after upgrading; saved decisions, Error Memory, checkpoints, and backups remain untouched.
+
+Community contributors included in `0.3.0rc1`: `@abubokkor-cse` (PR #119, PR #120) and `@k48561276-a11y` (PR #135).
+
+- **Decision Guardrails (#90)** — Opt-in declarative TOML dependency and boundary guardrails evaluated across `health`, `git preflight`, `git preflight --staged/--working-tree/--base`, MCP, and Dashboard.
+- **Local Branch History Preview (#78)** — Bounded, read-only `agentmemory git branches` preview of commits unique to other local `refs/heads/*` branches outside `HEAD`.
+- **Portable Memory Export & Import (#91)** — Versioned `schema_version = 1` bundle (`export --format portable`, `import --dry-run`) with decisions + Error Memory, SHA-256 integrity checks, secret filtering, and transactional rollback.
+- **Dependency, Architecture & Coverage Upgrades (#42, #43, #44, #67, #88, #89, #92, #93, #118, #127, #33, #29)** — `git_dependency_history`, `git_architecture_diff`, JS/TS relative imports, npm dependency groups, HEAD vs historical scan coverage breakdowns, `setup --uvx`, `plugin list/validate --json`, Dashboard palette 60-result overflow hint, SQLite usage counter write-concurrency hardening, and `glama.json`.
 
 ## Stable release 0.2.0
 

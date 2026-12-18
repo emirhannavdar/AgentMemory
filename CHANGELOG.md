@@ -2,14 +2,19 @@
 
 ## Unreleased
 
-Candidate scope for `0.3.0rc1` (not yet published to PyPI or MCP Registry; current stable PyPI release remains `0.2.0`):
+## v0.3.0rc1
+
+Pre-release candidate expanding AgentMemory to **16 MCP tools** (`git_architecture_diff` and `git_dependency_history` added alongside the 14 tools from `0.2.0`) and snapshot format **`FORMAT = 11`**. Run `agentmemory git scan` once after upgrading from `0.2.0` to refresh saved Git snapshots; saved decisions, Error Memory, checkpoints, and backups are preserved.
+
+Thanks to external contributors `@abubokkor-cse` (#119, #120) and `@k48561276-a11y` (#135)!
 
 - Add opt-in, deterministic TOML **Decision Guardrails** (`type = "guardrail"`, `kind = "dependency"` and `kind = "boundary"`, outcomes `info` / `review_required` / `violation`, explicit `unknown` fallback on missing/stale/incomplete coverage) evaluated across `agentmemory health`, `git preflight`, `git preflight --staged/--working-tree/--base`, MCP `git_preflight` / `git_diff_preflight`, and the local Dashboard, with example plugins in `examples/plugins/` (#90).
 - Add read-only **Local Branch History Preview** (`agentmemory git branches`) inspecting commits unique to other local `refs/heads/*` branches outside `HEAD` with cross-branch deduplication, `outside_head` provenance labeling, strict privacy path filtering, truncation/shallow awareness, and zero database or Git state mutations (#78).
 - Add **Portable Memory Export & Import** (`agentmemory export --format portable` and `agentmemory import`) with `schema_version = 1`, decisions + Error Memory support, canonical SHA-256 integrity verification (corruption detection, not authorship), secret re-filtering, zero-mutation `--dry-run`, explicit confirmation, single-transaction SQLite rollback, duplicate skipping, conflict reporting, and cross-project/clone isolation while preserving legacy `jsonl`/`markdown` exports (#91).
+- Add machine-readable `--json` output to `agentmemory plugin list` and `agentmemory plugin validate` (with path redaction and unhashable guardrail `outcome` validation fix) (#127, PR #135 by `@k48561276-a11y`).
 - Add an accessible, non-focusable 60-result overflow refinement hint (`role="status"`) to the Dashboard `Ctrl+K` command palette when 61+ items match, stopping scan on overflow while preserving keyboard navigation, themes, and mobile layout (#33).
-- Expose npm declaration groups (`dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`) derived on the fly in manifest findings alongside multi-group membership tracking (`old_groups`/`new_groups`), add persistent non-overlapping HEAD vs historical scan coverage breakdowns (`coverage` and `history_coverage`, `FORMAT = 11`; run `agentmemory git scan` once after upgrading), and add a cross-platform disposable named-project walkthrough (#43, #44, #29).
-- Add Python CLI command and alias discovery (`[project.scripts]`) in manifest findings (#42), static JS/TS relative imports (#67), chronological dependency history (`git dependency-history` / `git_dependency_history`, #88), saved architecture diff (`git architecture --compare` / `git_architecture_diff`, #89), interactive dashboard architecture graph focus (#93), `uvx` setup mode (`agentmemory setup --uvx`, #92), and SQLite usage counter write-concurrency hardening (#118).
+- Expose npm declaration groups (`dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`) derived on the fly in manifest findings alongside multi-group membership tracking (`old_groups`/`new_groups`), add persistent non-overlapping HEAD vs historical scan coverage breakdowns (`coverage` and `history_coverage`, `FORMAT = 11`), and add a cross-platform disposable named-project walkthrough (#43 PR #119 by `@abubokkor-cse`, #44 PR #126, #29 PR #120 by `@abubokkor-cse`).
+- Add Python CLI command and alias discovery (`[project.scripts]`) in manifest findings (#42), static JS/TS relative imports (#67), chronological dependency history (`git dependency-history` / `git_dependency_history`, #88), saved architecture diff (`git architecture --compare` / `git_architecture_diff`, #89), interactive dashboard architecture graph focus (#93), `uvx` setup mode (`agentmemory setup --uvx`, #92), SQLite usage counter write-concurrency hardening (#118), and Glama MCP directory ownership metadata (`glama.json`).
 
 ## v0.2.0
 

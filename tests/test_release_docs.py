@@ -165,12 +165,20 @@ def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path, monkeyp
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert not stale_pattern.search(text), f"Stale 13-tool claim found in {rel}"
 
-    # Public docs and 0.2.0 PyPI README keep 0.2.0 (14 tools) accurate without advertising unreleased tools on PyPI.
+    # Public docs keep stable 0.2.0 (14 tools) accurate; PYPI.md matches pyproject.toml version's tool set.
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    pkg_version = pyproject["project"]["version"]
     for rel in ("README.md", "docs/MCP.md", "docs/PROJECT_STATUS.md", "docs/PYPI.md"):
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert "git_architecture" in text and "git_diff_preflight" in text, rel
         assert re.search(r"\b(?:14|fourteen)\b", text, re.IGNORECASE), rel
 
     pypi_readme = (ROOT / "docs/PYPI.md").read_text(encoding="utf-8")
-    for unreleased_tool in source_only:
-        assert unreleased_tool not in pypi_readme, unreleased_tool
+    if pkg_version.startswith("0.2."):
+        for unreleased_tool in source_only:
+            assert unreleased_tool not in pypi_readme, unreleased_tool
+    else:
+        assert re.search(r"\b(?:16|sixteen)\b", pypi_readme, re.IGNORECASE)
+        for tool_name in source_only:
+            assert tool_name in pypi_readme, tool_name
+        assert f"agentmemory-local=={pkg_version}" in pypi_readme

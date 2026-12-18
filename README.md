@@ -268,10 +268,7 @@ Use **Decisions → Export** for Markdown or JSONL. Review the [export rules](do
 
 ### Glama MCP listing
 
-You can also inspect AgentMemory on [Glama MCP Servers](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory) before installing locally:
-
-- browse the server's tools and check its quality score
-- test the server online using [MCP Inspector](https://glama.ai/mcp/inspector)
+You can inspect AgentMemory's metadata, tool list, and quality score on [Glama MCP Servers](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory). Because AgentMemory runs locally over `stdio` rather than as a hosted HTTP/SSE endpoint, try it locally with the [disposable first-decision walkthrough](docs/dashboard.md#walk-through-a-first-decision-in-a-disposable-project) or `uvx --no-config agentmemory-local==0.2.0 --worktree /path/to/repo`.
 
 ## Contribute
 
