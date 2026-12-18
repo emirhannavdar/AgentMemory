@@ -1,13 +1,24 @@
 # Project status
 
-Updated **2026-12-18**. Preparing stable PyPI & Official MCP Registry release **0.3.0** (`16` MCP tools, snapshot `FORMAT = 11`). Previous stable release **0.2.0** (`14` MCP tools) and pre-release candidate **0.3.0rc1** are live on PyPI. Phase 2 host validation continues.
+Updated **2026-12-18**. Current stable PyPI & Official MCP Registry release **0.3.0** (`16` MCP tools, snapshot `FORMAT = 11`). Phase 2 host validation continues.
 
-## Stable release 0.3.0 (in preparation)
+## Stable release 0.3.0
 
-Prepared on `release/0.3.0` (`pyproject.toml`, `server.json`, `README.md`, `docs/PYPI.md`, `docs/MCP.md`, `docs/agent-setup.md`, and `docs/redis-walkthrough.md` aligned to `0.3.0`, exposing all **16** local MCP tools and snapshot `FORMAT = 11`). Includes everything validated in `0.3.0rc1` plus two community PRs merged cleanly on `main`:
+[PyPI](https://pypi.org/project/agentmemory-local/0.3.0/) · [Release and checksums](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.3.0) · [TestPyPI](https://test.pypi.org/project/agentmemory-local/0.3.0/) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.emirhannavdar%2Fagentmemory) · [Announcement](https://github.com/emirhannavdar/AgentMemory/discussions/149)
+
+Commit `1577cfc3ecb45d96d8d063e60174e545421f793c` passed [Windows, Linux and macOS release validation](https://github.com/emirhannavdar/AgentMemory/actions/runs/50313345097) and [4-platform CI including Ubuntu Chromium](https://github.com/emirhannavdar/AgentMemory/actions/runs/50313333497). Downloads from [TestPyPI](https://github.com/emirhannavdar/AgentMemory/actions/runs/50316353668), GitHub Releases, and [PyPI](https://github.com/emirhannavdar/AgentMemory/actions/runs/50316721859) matched these exact SHA-256 digests:
+
+```text
+87684376abf8079f03d75904ecc626dc8409cfb16d54c9ea258694d2eaa1fb09  agentmemory_local-0.3.0-py3-none-any.whl
+65587af6d63767e0ff53bf49bea0ef61c3a4fbbe11b0ef00d77bdccdfb0d137c  agentmemory_local-0.3.0.tar.gz
+```
+
+After verifying the live PyPI ownership marker (`<!-- mcp-name: io.github.emirhannavdar/agentmemory -->`), [Publish MCP Registry](https://github.com/emirhannavdar/AgentMemory/actions/runs/50317191816) published `io.github.emirhannavdar/agentmemory@0.3.0` to `registry.modelcontextprotocol.io` via GitHub OIDC. Includes everything validated in `0.3.0rc1` plus two community PRs merged cleanly on `main`:
 
 - **Dashboard Memory health Copy CLI command (#130, PR #142 by `@exitliqllm`)** — Copies literal `agentmemory health --json` with accessible clipboard fallback and mobile/theme regressions.
 - **Privacy-safe `agentmemory doctor --json` (#144, PR #147 by `@k48561276-a11y`)** — Structured `ok` + ordered `checks` output with local path/exception redaction and exit-code preservation across `--db`, `--semantic`, and `--mcp`.
+
+Community contributors shipped in `v0.3.0`: `@abubokkor-cse` (PR #119, PR #120), `@k48561276-a11y` (PR #135, PR #137, PR #140, PR #147), and `@exitliqllm` (PR #138, PR #142).
 
 ## Release candidate 0.3.0rc1
 
