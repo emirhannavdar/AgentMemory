@@ -12,7 +12,7 @@ const healthStates = {
 function healthCheck(check, decisions) {
   const row = element("details", "", "checkRow");
   const heading = element("summary");
-  const label = healthLabels[check.code] || check.code.replace("rule:", "Rule / ");
+  const label = healthLabels[check.code] || check.code.replace("rule:", "Rule / ").replace("guardrail:", "Guardrail / ");
   const title = element("span", label);
   const text = check.count && check.code !== "backups" ? check.count + " / " : "";
   const state = element("span", text + healthStates[check.severity], "status " + check.severity);
@@ -25,10 +25,21 @@ function healthCheck(check, decisions) {
     button.onclick = () => $("#storage").click();
     row.append(button);
   }
-  if (check.code === "plugins" || check.code.startsWith("rule:")) {
+  if (check.code === "plugins" || check.code.startsWith("rule:") || check.code.startsWith("guardrail:")) {
     const button = element("button", "Manage plugins");
     button.onclick = () => $("#plugins").click();
     row.append(button);
+  }
+  if (check.code.startsWith("guardrail:") && check.decision_id) {
+    const item = decisions.get(String(check.decision_id));
+    const link = element("button", "Decision #" + check.decision_id + (item ? "  " + item.title : "  (" + (check.decision_status || "linked") + ")"), "related");
+    link.onclick = () => {
+      if (item) inspect(item);
+      else { dialog.close(); load(); }
+    };
+    const wrap = element("div", "", "finding");
+    wrap.append(link);
+    row.append(wrap);
   }
   for (const ids of check.examples) {
     const links = element("div", "", "finding");

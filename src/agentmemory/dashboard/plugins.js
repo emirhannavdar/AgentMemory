@@ -18,7 +18,8 @@ function pluginCard(spec) {
   summary.append(element("span", spec.name), element("span", state, "status " + (spec.enabled ? "healthy" : "info")));
   card.append(summary, element("p", spec.description));
   if (spec.type !== "invalid") {
-    const content = spec.rule ? JSON.stringify(spec.rule, null, 2) : spec.template;
+    const content = spec.rule ? JSON.stringify(spec.rule, null, 2) :
+      spec.guardrail ? JSON.stringify(spec.guardrail, null, 2) : spec.template;
     card.append(element("pre", content, "pluginText"));
   }
   const actions = element("div", "", "actions");
@@ -32,7 +33,7 @@ function pluginCard(spec) {
     button.onclick = () => download("text", actions, spec.name);
     actions.append(button);
   }
-  if (spec.enabled && spec.type === "health-rule") {
+  if (spec.enabled && (spec.type === "health-rule" || spec.type === "guardrail")) {
     const check = element("button", "Run health check");
     check.onclick = () => $("#health").click();
     actions.append(check);
@@ -78,7 +79,7 @@ async function managePlugins(fields) {
     const toolbar = element("div", "", "reportTools");
     toolbar.append(element("span", "Project templates and health rules start disabled. Review each file before enabling it."), add, file);
     surface.replaceChildren(toolbar);
-    for (const [kind, title] of [["health-rule","Health rules"], ["export","Export templates"], ["invalid","Invalid plugins"]]) {
+    for (const [kind, title] of [["guardrail","Decision guardrails"], ["health-rule","Health rules"], ["export","Export templates"], ["invalid","Invalid plugins"]]) {
       const group = specs.filter(item => item.type === kind);
       if (!group.length && kind === "invalid") continue;
       surface.append(element("h3", title));

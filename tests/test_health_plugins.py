@@ -221,3 +221,149 @@ def test_dashboard_auth_rules_and_isolation(memory):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_guardrail_plugin_validation_and_safety():
+    dep_spec = parse((EXAMPLES / "guardrail-no-redis.toml").read_bytes())
+    assert dep_spec["type"] == "guardrail"
+    assert dep_spec["guardrail"]["kind"] == "dependency"
+    assert dep_spec["guardrail"]["dependency"] == "redis"
+
+    boundary_spec = parse((EXAMPLES / "guardrail-ui-db-boundary.toml").read_bytes())
+    assert boundary_spec["type"] == "guardrail"
+    assert boundary_spec["guardrail"]["kind"] == "boundary"
+    assert boundary_spec["guardrail"]["scope"] == "module"
+
+    bad_samples = [
+        # Overly broad globs
+        b'version=2\nname="g"\ntype="guardrail"\ndescription="d"\n[guardrail]\nkind="boundary"\nsource="**"\ntarget="src/db/**"\noutcome="violation"\nmessage="m"',
+        b'version=2\nname="g"\ntype="guardrail"\ndescription="d"\n[guardrail]\nkind="boundary"\nsource="src/ui/**"\ntarget="*"\noutcome="violation"\nmessage="m"',
+        # Path traversal
+        b'version=2\nname="g"\ntype="guardrail"\ndescription="d"\n[guardrail]\nkind="boundary"\nsource="../ui/**"\ntarget="src/db/**"\noutcome="violation"\nmessage="m"',
+        # Invalid outcome
+        b'version=2\nname="g"\ntype="guardrail"\ndescription="d"\n[guardrail]\nkind="dependency"\ndependency="redis"\noutcome="block"\nmessage="m"',
+        # Secret in message
+        b'version=2\nname="g"\ntype="guardrail"\ndescription="d"\n[guardrail]\nkind="dependency"\ndependency="redis"\noutcome="info"\nmessage="api_key=synthetic-test-value-42"',
+        # Unknown key / executable field
+        b'version=2\nname="g"\ntype="guardrail"\ndescription="d"\n[guardrail]\nkind="dependency"\ndependency="redis"\noutcome="info"\nmessage="m"\ncommand="echo hi"',
+        # Non-positive decision_id
+        b'version=2\nname="g"\ntype="guardrail"\ndescription="d"\n[guardrail]\nkind="dependency"\ndependency="redis"\noutcome="info"\nmessage="m"\ndecision_id=0',
+    ]
+    for raw in bad_samples:
+        with pytest.raises(ValueError):
+            parse(raw)
+
+
+def test_guardrails_end_to_end_health_preflight_diff_and_mcp(tmp_path, monkeypatch):
+    import subprocess
+
+    from agentmemory.git_intelligence.preflight.diff_service import analyze_diff
+    from agentmemory.git_intelligence.preflight.service import analyze as preflight_analyze
+    from agentmemory.git_intelligence.service import scan
+    from agentmemory.project import resolve_git_project
+
+    monkeypatch.setattr(registry, "registry_path", lambda: tmp_path / "plugins.db")
+    monkeypatch.setattr(preferences, "settings_path", lambda: tmp_path / "preferences.db")
+    monkeypatch.setattr(backups, "default_database_path", lambda: tmp_path / "local.db")
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    git("init")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    (repo / "apps" / "api").mkdir(parents=True)
+    (repo / "apps" / "web").mkdir(parents=True)
+    (repo / "src" / "ui").mkdir(parents=True)
+    (repo / "src" / "db").mkdir(parents=True)
+    (repo / "apps" / "api" / "pyproject.toml").write_text(
+        '[project]\nname = "api"\ndependencies = ["httpx>=0.27"]\n', encoding="utf-8"
+    )
+    (repo / "apps" / "web" / "package.json").write_text(
+        '{"name": "web", "dependencies": {"redis": "^4.0.0"}}\n', encoding="utf-8"
+    )
+    (repo / "src" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "src" / "ui" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "src" / "db" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / "src" / "db" / "store.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (repo / "src" / "ui" / "view.py").write_text("from src.db import store\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "initial")
+
+    db_path = tmp_path / "memory.db"
+    git_scope = resolve_git_project(repo)
+    dash = Dashboard(repo, git_scope, db_path)
+    dash.write("add", dict(title="Use local SQLite only", body="Avoid Redis in Python services."))
+
+    scope = scope_key(db_path, git_scope)
+    dep_toml = (
+        'version = 2\n'
+        'name = "no-py-redis"\n'
+        'type = "guardrail"\n'
+        'description = "Block Redis in apps/api Python service."\n'
+        '[guardrail]\n'
+        'kind = "dependency"\n'
+        'ecosystem = "python"\n'
+        'package = "apps/api"\n'
+        'dependency = "redis"\n'
+        'decision_id = 1\n'
+        'outcome = "review_required"\n'
+        'message = "Review against Decision #1 before adding Redis."\n'
+    ).encode("utf-8")
+    registry.change(scope, "install", data=dep_toml)
+    registry.change(scope, "enable", "no-py-redis")
+
+    boundary_toml = (EXAMPLES / "guardrail-ui-db-boundary.toml").read_bytes()
+    registry.change(scope, "install", data=boundary_toml)
+    registry.change(scope, "enable", "guardrail-ui-db-boundary")
+
+    # 1. Before Git scan: both guardrails must report unknown (never false pass).
+    pre_health = {c["code"]: c for c in analyze(dash)["checks"]}
+    assert pre_health["guardrail:no-py-redis"]["outcome"] == "unknown"
+    assert pre_health["guardrail:no-py-redis"]["severity"] == "unknown"
+    assert pre_health["guardrail:guardrail-ui-db-boundary"]["outcome"] == "unknown"
+
+    # 2. After Git scan: npm redis in apps/web must NOT trigger python apps/api rule; boundary triggers violation.
+    scan(dash)
+    post_health = {c["code"]: c for c in analyze(dash)["checks"]}
+    assert post_health["guardrail:no-py-redis"]["outcome"] == "pass"
+    assert post_health["guardrail:no-py-redis"]["severity"] == "healthy"
+    assert post_health["guardrail:no-py-redis"]["decision_id"] == 1
+    assert post_health["guardrail:guardrail-ui-db-boundary"]["outcome"] == "violation"
+    assert post_health["guardrail:guardrail-ui-db-boundary"]["severity"] == "warning"
+
+    # 3. File-scoped preflight surfaces boundary violation for src/ui/view.py.
+    pf = preflight_analyze(dash, "preflight", files=["src/ui/view.py"])
+    pf_guardrails = [i for i in pf["items"] if i.get("kind") == "guardrail"]
+    assert len(pf_guardrails) == 1
+    assert pf_guardrails[0]["rule"] == "guardrail-ui-db-boundary"
+    assert pf_guardrails[0]["outcome"] == "violation"
+
+    # 4. Staged diff adding redis to apps/api/pyproject.toml triggers no-py-redis once (no duplicates) and fits 1024B.
+    (repo / "apps" / "api" / "pyproject.toml").write_text(
+        '[project]\nname = "api"\ndependencies = ["httpx>=0.27", "redis>=5"]\n', encoding="utf-8"
+    )
+    git("add", "apps/api/pyproject.toml")
+    diff_res = analyze_diff(dash, target="staged", budget=1024)
+    assert len(json.dumps(diff_res, indent=2).encode("utf-8")) <= 1024
+    diff_guardrails = [i for i in diff_res["items"] if i.get("kind") == "guardrail"]
+    assert len(diff_guardrails) == 1
+    assert diff_guardrails[0]["rule"] == "no-py-redis"
+    assert diff_guardrails[0]["outcome"] == "review_required"
+    assert diff_guardrails[0]["decision_id"] == 1
+
+    # 5. Malformed staged manifest must report unknown rather than silently passing.
+    (repo / "apps" / "api" / "pyproject.toml").write_text("[project\n", encoding="utf-8")
+    git("add", "apps/api/pyproject.toml")
+    bad_diff = analyze_diff(dash, target="staged")
+    bad_guardrails = [i for i in bad_diff["items"] if i.get("kind") == "guardrail"]
+    assert any(g["rule"] == "no-py-redis" and g["outcome"] == "unknown" for g in bad_guardrails)

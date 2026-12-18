@@ -6,6 +6,7 @@ from time import time
 from .._mcp.database import _read_database
 from ..database.backup import DatabaseCopyError, _validate_snapshot
 from ..database.store import find_git_project_id
+from ..plugins.guardrails import evaluate_guardrails
 from ..plugins.health_rules import matches
 from ..plugins.registry import installed
 from ..preferences import preferences, scope_key
@@ -76,6 +77,32 @@ def _project_checks(connection, memory, scope, checks):
             ids = [i["id"] for i in active if matches(rule, i, ages.get(i["id"]))]
             checks.append(_check("rule:" + spec["name"], rule["severity"] if ids else "healthy",
                                  rule["message"] if ids else "No matches.", ids))
+    for finding in evaluate_guardrails(memory, connection=connection, project_id=project, include_passing=True):
+        outcome = finding["outcome"]
+        severity = {
+            "violation": "warning",
+            "review_required": "warning",
+            "info": "info",
+            "unknown": "unknown",
+            "pass": "healthy",
+        }[outcome]
+        msg = finding["message"] if outcome in ("violation", "review_required", "info") else finding.get("reason", "No matches.")
+        examples = [
+            [f"{m['source']} -> {m['target']}"] if "source" in m else [m["path"]]
+            for m in finding.get("matches", [])[:50]
+        ]
+        check = dict(
+            code="guardrail:" + finding["rule"],
+            severity=severity,
+            outcome=outcome,
+            message=msg,
+            count=len(finding.get("matches", [])),
+            examples=examples,
+        )
+        if "decision_id" in finding:
+            check["decision_id"] = finding["decision_id"]
+            check["decision_status"] = finding.get("decision_status", "missing")
+        checks.append(check)
     return len(active)
 
 

@@ -2,6 +2,7 @@
 
 from ..._mcp.database import _read_database
 from ...database.store import find_git_project_id
+from ...plugins.guardrails import evaluate_guardrails
 from .. import cache, lineage
 from ..decision_links.service import commit_id
 from ..impact_analysis.graph import hotspots, impact, package_for, pairs
@@ -37,6 +38,7 @@ def analyze(
     commit=None,
     budget=None,
     snapshot=None,
+    include_guardrails=True,
 ):
     files = [] if files is None else files
     validate(files, depth, package)
@@ -151,6 +153,8 @@ def analyze(
                 },
             }
             items.extend(overview(rows))
+        if mode == "preflight" and include_guardrails:
+            items.extend(evaluate_guardrails(memory, snapshot=data, files=related))
         if mode in ("impact", "preflight"):
             items.extend(impact(rows, paths, depth))
             for path in sorted(paths - known):

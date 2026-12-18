@@ -41,6 +41,65 @@ def _check_rule(rule):
     raise ValueError("Unsupported field, operator or value type.")
 
 
+GUARDRAIL_OUTCOMES = frozenset({"info", "review_required", "violation"})
+_OVERLY_BROAD_GLOBS = frozenset({"*", "**", "**/*", "./*", "./**"})
+_GLOB_RE = re.compile(r"^[A-Za-z0-9._/*-]+$")
+_DEP_NAME_RE = re.compile(r"^(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]{0,127}$")
+
+
+def _check_glob(value, label):
+    _text(value, 160)
+    cleaned = value.strip()
+    if (
+        cleaned in _OVERLY_BROAD_GLOBS
+        or cleaned.startswith("/")
+        or ".." in cleaned.split("/")
+        or "\\" in cleaned
+        or not _GLOB_RE.fullmatch(cleaned)
+        or not any(ch.isalnum() for ch in cleaned)
+    ):
+        raise ValueError(f"Provide a bounded repository-relative glob for {label}.")
+
+
+def _check_guardrail(guardrail):
+    if not isinstance(guardrail, dict):
+        raise ValueError("Provide a [guardrail] table.")
+    kind = guardrail.get("kind")
+    if kind not in ("dependency", "boundary"):
+        raise ValueError("Guardrail kind must be dependency or boundary.")
+    outcome = guardrail.get("outcome")
+    if outcome not in GUARDRAIL_OUTCOMES:
+        raise ValueError("Guardrail outcome must be info, review_required or violation.")
+    _text(guardrail.get("message"))
+    if "decision_id" in guardrail:
+        did = guardrail["decision_id"]
+        if type(did) is not int or not 0 < did < 2**63:
+            raise ValueError("Guardrail decision_id must be a positive integer.")
+    if kind == "dependency":
+        allowed_keys = {"kind", "outcome", "message", "dependency", "ecosystem", "package", "decision_id"}
+        if not set(guardrail) <= allowed_keys or "dependency" not in guardrail:
+            raise ValueError("Dependency guardrail requires dependency, outcome and message.")
+        dep = guardrail["dependency"]
+        _text(dep, 128)
+        if not _DEP_NAME_RE.fullmatch(dep.strip().lower()):
+            raise ValueError("Provide a valid normalized dependency name.")
+        eco = guardrail.get("ecosystem", "any")
+        if eco not in ("any", "python", "javascript"):
+            raise ValueError("Guardrail ecosystem must be any, python or javascript.")
+        pkg = guardrail.get("package", "")
+        if pkg != "":
+            _check_glob(pkg, "package")
+        return
+    allowed_keys = {"kind", "outcome", "message", "source", "target", "scope", "decision_id"}
+    if not set(guardrail) <= allowed_keys or "source" not in guardrail or "target" not in guardrail:
+        raise ValueError("Boundary guardrail requires source, target, outcome and message.")
+    _check_glob(guardrail["source"], "source")
+    _check_glob(guardrail["target"], "target")
+    scope = guardrail.get("scope", "module")
+    if scope not in ("module", "package"):
+        raise ValueError("Boundary guardrail scope must be module or package.")
+
+
 def parse(data: bytes) -> dict:
     if len(data) > MAX_PLUGIN_BYTES:
         raise ValueError("Plugins must be at most 16 KiB.")
@@ -58,13 +117,16 @@ def parse(data: bytes) -> dict:
             raise ValueError("Use a lowercase plugin name with letters, digits and hyphens.")
         _text(spec.get("description"))
         kind = spec.get("type")
-        if kind not in ("health-rule", "export"):
-            raise ValueError("Expected health-rule or export.")
-        payload = "rule" if kind == "health-rule" else "template"
+        if kind not in ("health-rule", "export", "guardrail"):
+            raise ValueError("Expected health-rule, guardrail or export.")
+        payload = {"health-rule": "rule", "guardrail": "guardrail", "export": "template"}[kind]
         if set(spec) != {"version", "type", "description", "name", payload}:
             raise ValueError("Unexpected or missing plugin fields.")
         if payload == "rule":
             _check_rule(spec["rule"])
+            return spec
+        if payload == "guardrail":
+            _check_guardrail(spec["guardrail"])
             return spec
     else:
         raise ValueError("Unsupported plugin version or fields.")

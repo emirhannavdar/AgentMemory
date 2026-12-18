@@ -36,10 +36,17 @@ function analysisRows(host, result, inspect, filter="") {
       const name = row.kind==="risk" ? row.level[0].toUpperCase()+row.level.slice(1)+" risk — "+row.path :
         row.kind==="decision" ? "#" + row.decision_id + " " + (row.title || "Review required") :
         row.kind==="error" ? "#" + row.error_id + " " + row.error :
+        row.kind==="guardrail" ? (row.title || row.rule || "Guardrail") :
         row.subject || row.title || row.path;
-      entry.append(element("small",[heading,row.status?.replaceAll("_"," ") || row.basis,row.commit?.slice(0,10)].filter(Boolean).join(" / "),"meta"),
+      entry.append(element("small",[heading,(row.outcome || row.status)?.replaceAll("_"," ") || row.basis,row.commit?.slice(0,10)].filter(Boolean).join(" / "),"meta"),
         element("h3",name));
-      const facts = [row.body,row.solution,row.reason,...(row.review_reasons || [])];
+      const facts = [row.body,row.solution,row.message,row.reason,...(row.review_reasons || [])];
+      if (row.kind==="guardrail" && row.matches?.length) {
+        for (const ev of row.matches) {
+          if (ev.source && ev.target) facts.push(ev.source + " → " + ev.target);
+          else if (ev.dependency && ev.path) facts.push(ev.dependency + " in " + ev.path + (ev.source ? " (" + ev.source + ")" : ""));
+        }
+      }
       if (row.kind==="risk" && row.coverage_reason) facts.push(row.coverage_reason);
       if (row.kind==="risk" && row.changes!==undefined) facts.push(riskCounts(row));
       if (row.kind!=="risk" && row.path && row.path !== name) facts.push(row.path);
@@ -57,6 +64,12 @@ function analysisRows(host, result, inspect, filter="") {
       if (row.error_ids?.length) facts.push("Errors "+row.error_ids.join(", "));
       for (const fact of facts.filter(Boolean)) entry.append(element("p",fact));
       if (row.check) entry.append(element("p",row.check,"meta"));
+      if (row.kind==="guardrail" && row.decision_id) {
+        const linked = (typeof groups !== "undefined" ? (groups.Decisions || []) : []).find(d => String(d.id) === String(row.decision_id));
+        const label = "Decision #" + row.decision_id + (row.decision_title ? " — " + row.decision_title : "");
+        if (linked && typeof window !== "undefined" && typeof window.inspect === "function") entry.append(gitButton(label, () => window.inspect(linked)));
+        else entry.append(element("p", label + (row.decision_status ? " (" + row.decision_status + ")" : ""), "meta"));
+      }
       if (row.candidate && inspect) entry.append(gitButton("Review candidate",()=>inspect(row.id)));
       list.append(entry);
     }

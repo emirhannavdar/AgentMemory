@@ -1,0 +1,12 @@
+version = 2
+name = "guardrail-ui-db-boundary"
+type = "guardrail"
+description = "Prevent UI modules from importing database layer modules directly."
+
+[guardrail]
+kind = "boundary"
+scope = "module"
+source = "src/ui/**"
+target = "src/db/**"
+outcome = "violation"
+message = "UI modules must call service interfaces instead of importing src/db directly."

@@ -1,0 +1,11 @@
+version = 2
+name = "guardrail-no-redis"
+type = "guardrail"
+description = "Require review before reintroducing Redis into a local-first Python project."
+
+[guardrail]
+kind = "dependency"
+ecosystem = "python"
+dependency = "redis"
+outcome = "review_required"
+message = "Project stays local-first on SQLite; review before adding Redis."

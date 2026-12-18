@@ -63,6 +63,58 @@ Because `contains` is case-insensitive and inspects only the configured field, a
 - **Matches (`info` finding):** title `Review cache invalidation`, body `TODO: confirm the cache invalidation strategy.`
 - **Does not match:** title `TODO: review cache invalidation`, body `The cache invalidation strategy has been confirmed.`
 
+## Decision guardrails
+
+Version 2 also supports opt-in, deterministic `type = "guardrail"` plugins for repository architecture and dependency conventions. Guardrails run read-only during `agentmemory health`, `agentmemory git preflight`, `agentmemory git preflight --staged|--working-tree|--base`, MCP `git_preflight` / `git_diff_preflight`, and the local Dashboard. They never block commits automatically, never execute arbitrary code, and report `unknown` instead of silently passing when the saved Git scan or manifest coverage is missing, stale, or incomplete.
+
+### Dependency guardrail example
+
+[examples/plugins/guardrail-no-redis.toml](../examples/plugins/guardrail-no-redis.toml) checks Python manifests (and live diff manifest additions during diff preflight) for `redis`:
+
+```toml
+version = 2
+name = "guardrail-no-redis"
+type = "guardrail"
+description = "Require review before reintroducing Redis into a local-first Python project."
+
+[guardrail]
+kind = "dependency"
+ecosystem = "python"
+dependency = "redis"
+outcome = "review_required"
+message = "Project stays local-first on SQLite; review before adding Redis."
+```
+
+Optional fields for `kind = "dependency"`:
+- `ecosystem`: `"any"`, `"python"`, or `"javascript"` (defaults to `"any"`).
+- `package`: bounded repository-relative package path or glob (e.g., `"apps/api"`) to restrict scope within a monorepo.
+- `decision_id`: positive integer referencing a confirmed decision in the same project.
+
+### Boundary guardrail example
+
+[examples/plugins/guardrail-ui-db-boundary.toml](../examples/plugins/guardrail-ui-db-boundary.toml) checks static module and package edges from the saved Git scan:
+
+```toml
+version = 2
+name = "guardrail-ui-db-boundary"
+type = "guardrail"
+description = "Prevent UI modules from importing database layer modules directly."
+
+[guardrail]
+kind = "boundary"
+scope = "module"
+source = "src/ui/**"
+target = "src/db/**"
+outcome = "violation"
+message = "UI modules must call service interfaces instead of importing src/db directly."
+```
+
+Optional fields for `kind = "boundary"`:
+- `scope`: `"module"` (default) or `"package"`.
+- `decision_id`: positive integer referencing a confirmed decision in the same project.
+
+Guardrail outcomes accept `info`, `review_required`, or `violation`. Overly broad wildcards (`*`, `**`, `**/*`), path traversal segments, and secret-like values are rejected during validation.
+
 ## Templates
 
 ```sh

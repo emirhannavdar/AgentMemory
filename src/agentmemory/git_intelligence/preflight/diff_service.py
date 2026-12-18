@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..._mcp.database import _read_database
 from ...database.store import find_git_project_id
+from ...plugins.guardrails import evaluate_guardrails
 from .. import cache, lineage
 from ..reader import ScanError
 from ..scan import context
@@ -174,6 +175,7 @@ def analyze_diff(
         depth=depth,
         budget=None,
         snapshot=saved,
+        include_guardrails=False,
     )
 
     saved_rows = saved.get("items", []) if saved.get("state") in ("current", "partial") else []
@@ -203,7 +205,15 @@ def analyze_diff(
         else []
     )
 
+    guardrail_items = evaluate_guardrails(
+        memory,
+        snapshot=saved,
+        diff_deltas=dep_deltas,
+        diff_coverage=diff_coverage,
+        files=set(files[:20]),
+    )
     diff_items: list[dict] = []
+    diff_items.extend(guardrail_items)
     diff_items.extend(reintroduced)
     for delta in dep_deltas:
         for dep in delta["added"]:

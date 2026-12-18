@@ -7,6 +7,8 @@ from ..._mcp.context_budget import measurement
 
 
 def priority(row):
+    if row["kind"] == "guardrail":
+        return {"violation": -6, "review_required": -5, "unknown": -3, "info": -1}.get(row.get("outcome"), -1)
     if row["kind"] == "reintroduced_change":
         return -5
     if row["kind"] == "risk":
