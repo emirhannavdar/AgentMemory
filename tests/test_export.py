@@ -75,3 +75,225 @@ def test_secret_in_legacy_record_cancels_whole_export(export_args, tmp_path):
     assert result.exit_code == 1 and secret not in result.output
     assert not (tmp_path / "report.txt").exists()
     assert not list(tmp_path.glob(".agentmemory-*"))
+
+
+def test_portable_export_import_roundtrip_duplicates_conflicts_and_dry_run(tmp_path, monkeypatch):
+    from agentmemory.error_memory import save_error, search_errors
+    from agentmemory.exporters import compute_portable_digest
+    from agentmemory.importers import ImportValidationError, import_portable_bundle, load_portable_bundle
+    from agentmemory.storage import list_search_documents
+
+    monkeypatch.chdir(tmp_path)
+    src_db = tmp_path / "source.db"
+    with closing(sqlite3.connect(src_db)) as conn, conn:
+        initialize_storage(conn)
+        add_decision(
+            conn,
+            project_id="alpha",
+            title="Storage engine",
+            body="Use local SQLite with WAL mode.",
+            decision_key="storage",
+            decision_value="sqlite",
+        )
+        add_decision(conn, project_id="other", title="Other project", body="Must not leak.")
+        save_error(conn, "alpha", "SQLite locked on Windows", "Close handles with contextlib.closing.")
+
+    bundle_path = tmp_path / "portable.json"
+    runner = CliRunner()
+    exp = runner.invoke(
+        app,
+        ["export", "--format", "portable", "--db", str(src_db), "--project", "alpha", "--output", str(bundle_path)],
+    )
+    assert exp.exit_code == 0, exp.output
+    raw_bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+    assert raw_bundle["format"] == "agentmemory-portable"
+    assert raw_bundle["schema_version"] == 1
+    assert raw_bundle["integrity"]["algorithm"] == "sha256"
+    assert len(raw_bundle["records"]["decisions"]) == 1
+    assert len(raw_bundle["records"]["errors"]) == 1
+    assert "Other project" not in bundle_path.read_text(encoding="utf-8")
+    assert str(tmp_path) not in bundle_path.read_text(encoding="utf-8")
+
+    # 1. Dry-run on non-existent target DB must not create DB file.
+    dst_db = tmp_path / "dest.db"
+    dry = runner.invoke(
+        app,
+        ["import", str(bundle_path), "--dry-run", "--json", "--db", str(dst_db), "--project", "beta"],
+    )
+    assert dry.exit_code == 0, dry.output
+    dry_data = json.loads(dry.output)
+    assert dry_data["dry_run"] is True
+    assert dry_data["applied"] is False
+    assert dry_data["new_decisions"] == 1
+    assert dry_data["new_errors"] == 1
+    assert not dst_db.exists()
+
+    # 2. Live import requires --yes in --json mode.
+    missing_yes = runner.invoke(
+        app,
+        ["import", str(bundle_path), "--json", "--db", str(dst_db), "--project", "beta"],
+    )
+    assert missing_yes.exit_code == 2
+    assert not dst_db.exists()
+
+    # 3. Live import applies decisions + errors strictly into project "beta".
+    imp = runner.invoke(
+        app,
+        ["import", str(bundle_path), "--yes", "--json", "--db", str(dst_db), "--project", "beta"],
+    )
+    assert imp.exit_code == 0, imp.output
+    imp_data = json.loads(imp.output)
+    assert imp_data["applied"] is True
+    assert imp_data["imported_decisions"] == 1
+    assert imp_data["imported_errors"] == 1
+    with closing(sqlite3.connect(dst_db)) as conn:
+        assert len(list_search_documents(conn, "beta", archived=False)) == 1
+        assert len(list_search_documents(conn, "alpha", archived=False)) == 0
+        assert len(search_errors(conn, "beta")) == 1
+
+    # 4. Re-importing skips exact duplicates cleanly.
+    dup = runner.invoke(
+        app,
+        ["import", str(bundle_path), "--yes", "--json", "--db", str(dst_db), "--project", "beta"],
+    )
+    assert dup.exit_code == 0, dup.output
+    dup_data = json.loads(dup.output)
+    assert dup_data["imported_decisions"] == 0
+    assert dup_data["imported_errors"] == 0
+    assert dup_data["skipped_duplicate_decisions"] == 1
+    assert dup_data["skipped_duplicate_errors"] == 1
+
+    # 5. Conflicting decision key/value & error solution are reported and never silently overwritten.
+    conflict_records = {
+        "decisions": [
+            {
+                "title": "Switch storage",
+                "body": "Use Postgres instead.",
+                "decision_key": "storage",
+                "decision_value": "postgres",
+            }
+        ],
+        "errors": [
+            {
+                "error": "SQLite locked on Windows",
+                "solution": "Different conflicting solution.",
+            }
+        ],
+    }
+    conflict_file = tmp_path / "conflicts.json"
+    conflict_file.write_text(
+        json.dumps(
+            {
+                "format": "agentmemory-portable",
+                "schema_version": 1,
+                "exported_at": "2026-12-18T00:00:00Z",
+                "records": conflict_records,
+                "integrity": {"algorithm": "sha256", "digest": compute_portable_digest(conflict_records)},
+            }
+        ),
+        encoding="utf-8",
+    )
+    conf_res = runner.invoke(
+        app,
+        ["import", str(conflict_file), "--yes", "--json", "--db", str(dst_db), "--project", "beta"],
+    )
+    assert conf_res.exit_code == 0, conf_res.output
+    conf_data = json.loads(conf_res.output)
+    assert conf_data["imported_decisions"] == 0
+    assert conf_data["imported_errors"] == 0
+    assert conf_data["conflict_count"] == 2
+    assert {c["reason"] for c in conf_data["conflicts"]} == {
+        "decision_key_conflict",
+        "error_solution_conflict",
+    }
+
+    # 6. Validation failures: tampered digest, bad schema version, unknown path field, embedded secret.
+    tampered = tmp_path / "tampered.json"
+    bad_payload = json.loads(bundle_path.read_text(encoding="utf-8"))
+    bad_payload["records"]["decisions"][0]["title"] = "Tampered title"
+    tampered.write_text(json.dumps(bad_payload), encoding="utf-8")
+    with pytest.raises(ImportValidationError, match="checksum"):
+        load_portable_bundle(tampered)
+
+    bad_ver = tmp_path / "bad_ver.json"
+    bad_ver_payload = json.loads(bundle_path.read_text(encoding="utf-8"))
+    bad_ver_payload["schema_version"] = 99
+    bad_ver.write_text(json.dumps(bad_ver_payload), encoding="utf-8")
+    with pytest.raises(ImportValidationError, match="schema_version"):
+        load_portable_bundle(bad_ver)
+
+    bad_secret_records = {
+        "decisions": [{"title": "Leak", "body": "api_key=synthetic-test-value-42", "decision_key": None, "decision_value": None}],
+        "errors": [],
+    }
+    secret_file = tmp_path / "secret.json"
+    secret_file.write_text(
+        json.dumps(
+            {
+                "format": "agentmemory-portable",
+                "schema_version": 1,
+                "exported_at": "2026-12-18T00:00:00Z",
+                "records": bad_secret_records,
+                "integrity": {"algorithm": "sha256", "digest": compute_portable_digest(bad_secret_records)},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert runner.invoke(app, ["import", str(secret_file), "--dry-run", "--db", str(dst_db), "--project", "beta"]).exit_code == 1
+
+    # 7. Mid-transaction error rolls back completely (zero partial writes).
+    rollback_db = tmp_path / "rollback.db"
+    parsed = load_portable_bundle(bundle_path)
+
+    def _boom(_conn):
+        raise RuntimeError("Simulated mid-import failure")
+
+    with pytest.raises(RuntimeError, match="Simulated"):
+        import_portable_bundle(rollback_db, "gamma", parsed, dry_run=False, _on_before_commit=_boom)
+    with closing(sqlite3.connect(rollback_db)) as conn:
+        assert list_search_documents(conn, "gamma", archived=False) == []
+        assert search_errors(conn, "gamma") == []
+
+
+def test_portable_import_preserves_independent_git_clone_isolation(tmp_path, monkeypatch):
+    import subprocess
+
+    from agentmemory.database.store import find_git_project_id
+    from agentmemory.project import resolve_git_project
+    from agentmemory.storage import list_search_documents
+
+    def _mkrepo(name):
+        r = tmp_path / name
+        r.mkdir()
+        for cmd in (
+            ["git", "init"],
+            ["git", "config", "user.name", "Test"],
+            ["git", "config", "user.email", "test@example.com"],
+        ):
+            subprocess.run(cmd, cwd=r, check=True, capture_output=True)
+        (r / "a.py").write_text("x = 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=r, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", "init"], cwd=r, check=True, capture_output=True)
+        return r
+
+    repo_a = _mkrepo("clone_a")
+    repo_b = _mkrepo("clone_b")
+    shared_db = tmp_path / "shared.db"
+    runner = CliRunner()
+
+    monkeypatch.chdir(repo_a)
+    assert runner.invoke(app, ["add", "--db", str(shared_db), "--title", "Clone A Rule", "--body", "Local rule"]).exit_code == 0
+    bundle = tmp_path / "clone_a.json"
+    assert runner.invoke(app, ["export", "--format", "portable", "--db", str(shared_db), "--output", str(bundle)]).exit_code == 0
+
+    monkeypatch.chdir(repo_b)
+    imp = runner.invoke(app, ["import", str(bundle), "--yes", "--json", "--db", str(shared_db)])
+    assert imp.exit_code == 0, imp.output
+    assert json.loads(imp.output)["imported_decisions"] == 1
+
+    with closing(sqlite3.connect(shared_db)) as conn:
+        pid_a = find_git_project_id(conn, resolve_git_project(repo_a))
+        pid_b = find_git_project_id(conn, resolve_git_project(repo_b))
+        assert pid_a and pid_b and pid_a != pid_b
+        assert len(list_search_documents(conn, pid_a, archived=False)) == 1
+        assert len(list_search_documents(conn, pid_b, archived=False)) == 1

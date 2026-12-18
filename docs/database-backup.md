@@ -40,3 +40,27 @@ uv run agentmemory search --db .\restored.sqlite3 --project project-a --query SQ
 Both commands use `AGENTMEMORY_DB` or the standard database path when `--db` is omitted. For `backup`, that path is the source. For `restore`, it is the destination. Choose a destination whose parent directory already exists on a filesystem that supports hard links. Both commands check SQLite integrity and foreign keys before publishing the copy and refuse to overwrite an existing destination.
 
 Restoring preserves Git project registrations as saved. Automatic project lookup still depends on the original Git directory path and filesystem identity. Copying the database to a different machine or opening a different clone does not rebind those registrations.
+
+## Portable memory export and import (source checkout)
+
+When moving curated decisions and Error Memory between independent clones, machines, or named projects without copying raw SQLite files or local Git paths, use the versioned portable format:
+
+```sh
+agentmemory export --format portable --output ./portable-memory.json
+agentmemory import ./portable-memory.json --dry-run --json
+agentmemory import ./portable-memory.json --yes
+```
+
+Existing `--format jsonl` and `--format markdown` exports remain unchanged for backward compatibility.
+
+Portable bundles include:
+- Active review-free decisions (titles, bodies, and decision key/value positions) and project-scoped Error Memory pairs.
+- `schema_version` (`1`) and a canonical SHA-256 `integrity` digest. Note: the SHA-256 digest detects accidental corruption or modification, **not** cryptographic authorship or authenticity. Always inspect untrusted bundles before importing.
+
+Import safeguards:
+- Re-runs secret filtering on every incoming decision and error record.
+- Rejects symlinks, oversized bundles (> 8 MiB), malformed JSON, unknown schema versions, and checksum mismatches.
+- `--dry-run` performs zero SQLite writes and does not create a database file if one does not exist.
+- Live import requires explicit confirmation (`--yes` or interactive prompt) and executes inside a single SQLite transaction with full rollback on error.
+- Exact duplicates are skipped; competing decision keys, conflicting titles, or conflicting error solutions are reported under `conflicts` and never silently overwritten.
+- Imported records bind strictly to the active target project scope, preserving cross-project and independent-clone isolation.
