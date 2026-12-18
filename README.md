@@ -1,6 +1,6 @@
 # AgentMemory
 
-[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-emirhannavdar-agentmemory-79e0f3b4/badge.svg)](https://www.tensorblock.co/mcp/servers/github-emirhannavdar-agentmemory-79e0f3b4)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-emirhannavdar-agentmemory-79e0f3b4/badge.svg)](https://www.tensorblock.co/mcp/servers/github-emirhannavdar-agentmemory-79e0f3b4) [![AgentMemory MCP server on Glama](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory/badges/score.svg)](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory)
 
 [![PyPI stable](https://img.shields.io/badge/PyPI-0.2.0-147d68)](https://pypi.org/project/agentmemory-local/0.2.0/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-0.2.0-0f766e)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.emirhannavdar%2Fagentmemory) [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab)](https://pypi.org/project/agentmemory-local/0.2.0/) [![CI](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
@@ -266,15 +266,23 @@ Use **Decisions → Export** for Markdown or JSONL. Review the [export rules](do
 
 [Dashboard and CLI guide](docs/dashboard.md) · [Memory Health](docs/memory-health.md) · [Plugins](docs/plugins.md) · [Architecture and research](docs/README.md)
 
+### Glama MCP listing
+
+You can also inspect AgentMemory on [Glama MCP Servers](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory) before installing locally:
+
+- browse the server's tools and check its quality score
+- test the server online using [MCP Inspector](https://glama.ai/mcp/inspector)
+
 ## Contribute
 
 Pick a small change, check the discussion on the issue and follow the [fork-to-PR guide](CONTRIBUTING.md#first-contributions).
 
 | Start with | Task |
 | --- | --- |
-| A walkthrough doc | [#29 — Add a first-decision walkthrough](https://github.com/emirhannavdar/AgentMemory/issues/29) |
-| A dashboard improvement | [#93 — Add interactive node selection to the Architecture graph](https://github.com/emirhannavdar/AgentMemory/issues/93) |
-| A setup enhancement | [#92 — Add `--uvx` MCP registration mode and `--dry-run` preview](https://github.com/emirhannavdar/AgentMemory/issues/92) |
+| A TOML plugin example | [#129 — Add community TOML guardrail and health-rule examples](https://github.com/emirhannavdar/AgentMemory/issues/129) |
+| A Git CLI filter | [#128 — Add `--only-diverged` filter to `agentmemory git branches`](https://github.com/emirhannavdar/AgentMemory/issues/128) |
+| A dashboard improvement | [#130 — Add Copy CLI command button on Health and Decision Guardrail checks](https://github.com/emirhannavdar/AgentMemory/issues/130) |
+| An MCP client integration | [#131 — Add `--client vscode` setup support for `.vscode/mcp.json`](https://github.com/emirhannavdar/AgentMemory/issues/131) |
 
 For a deeper Git challenge, add a test for a reused file name or a workspace with ambiguous package references. Check the [contribution map](CONTRIBUTING.md#contribution-map) for more options.
 
