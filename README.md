@@ -229,7 +229,7 @@ Change the evidence file and commit the edit in your disposable project. Try the
 
 Run `agentmemory dashboard` in the target worktree. Keep the private browser link to yourself. Stop the server with **Ctrl+C**.
 
-**Which agents share my decisions?** Choose **Quick start → View agents** or open **Agents** from the sidebar. Compare the active Git worktree and SQLite file with the local Codex, Claude Code and Cursor registrations. Switching accounts in your client leaves that local memory in place. [Separate work and personal memory](docs/agent-setup.md#separate-work-and-personal-memory) with different clones and database files.
+**Which agents share my decisions?** Choose **Quick start → View agents** or open **Agents** from the sidebar. Compare the active Git worktree and SQLite file with the local Codex, Claude Code, Cursor and VS Code registrations. Switching accounts in your client leaves that local memory in place. [Separate work and personal memory](docs/agent-setup.md#separate-work-and-personal-memory) with different clones and database files. For VS Code, follow the [worktree and session handoff walkthrough](docs/agent-setup.md#vs-code-worktree-and-session-handoff).
 
 **Dashboard examples.** The screenshots below use a sample project with simulated activity. Usage estimates vary by project.
 
