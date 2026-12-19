@@ -399,3 +399,59 @@ def test_palette_60_result_overflow_hint(browser_page, tmp_path):
     assert page.locator(".palette .paletteHint[role=status]").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.keyboard.press("Escape")
+
+
+def test_copy_path_in_finding_details(browser_page, tmp_path):
+    page = browser_page
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+
+    relative_path = "src/notes café/決定 file.py"
+    file_path = tmp_path / relative_path
+    file_path.parent.mkdir(parents=True)
+    file_path.write_text("print('test')\n", encoding="utf-8")
+
+    subprocess.run(["git", "add", relative_path], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=Demo", "-c", "user.email=demo@example.org",
+         "-c", "commit.gpgsign=false", "commit", "-qm", "test: unicode path"],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    page.evaluate(
+        """path => inspectFinding({
+            id: "synthetic-finding",
+            title: "Synthetic finding",
+            path,
+            review: "pending"
+        })""",
+        relative_path,
+    )
+
+    copy_button = page.get_by_role("button", name="Copy path")
+    assert copy_button.count() == 1
+    copy_button.focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate("navigator.clipboard.readText()") == relative_path
+
+    review_action = page.locator('select[aria-label="Review action"]')
+    assert review_action.is_visible()
+    assert page.get_by_role("button", name="Confirm review").is_visible()
+
+    review_action.select_option("decision")
+    assert page.get_by_placeholder("Decision title or error").is_visible()
+    assert page.get_by_placeholder("Your rationale or verified solution").is_visible()
+
+    for invalid_path in ("", None, "/rooted/file.py", r"C:\private\file.py", r"\rooted\file.py"):
+        page.evaluate(
+            """path => inspectFinding({
+                title: "Finding without a relative path",
+                path,
+                review: "accepted"
+            })""",
+            invalid_path,
+        )
+        assert page.get_by_role("button", name="Copy path").count() == 0
+
+    page.set_viewport_size({"width": 375, "height": 820})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
