@@ -140,7 +140,7 @@ This walkthrough uses a disposable Git project and a separate SQLite file, so no
 
    Keep `servers` and the `agentmemory` key exactly as written. Let setup write the paths: it resolves relative `--db` values to absolute paths.
 
-4. Distinguish the local diagnostic from a live editor call. `agentmemory doctor --mcp` starts the server itself, completes the stdio handshake and lists the tools. A `[PASS] MCP stdio` line proves the local installation, worktree and database arguments are valid; it does not prove that VS Code started the server. A live call succeeds only when the agent in the editor returns actual memory content, such as a decision ID or a search result. If the editor's tool list is empty or a call fails, reload the project session and approve the server even when `doctor --mcp` passes. The [supported agents](../README.md#supported-agents) table currently lists the VS Code live editor test as pending.
+4. Distinguish the local diagnostic from a live editor call. `agentmemory doctor --mcp` starts the server itself, completes the stdio handshake and checks the required tool list. A `[PASS] MCP stdio` line confirms only the local handshake and required tool list; it does not test database writes or prove that VS Code launched the server. A live call succeeds only when the agent in the editor returns actual memory content, such as a decision ID or a search result. If saving fails, check that the parent directory of `--db` exists and is writable before reloading the project session. If the editor's tool list is empty or a call still fails, reload the project session and approve the server even when `doctor --mcp` passes. The [supported agents](../README.md#supported-agents) table currently lists the VS Code live editor test as pending.
 
 5. Store a synthetic decision in the editor chat.
 
@@ -150,4 +150,4 @@ This walkthrough uses a disposable Git project and a separate SQLite file, so no
 
    > Use AgentMemory memory_search with the query "dedicated database" and limit 5. Return the matching decision title and body.
 
-   The new session reads the same SQLite file because the server is bound to the same `--worktree` and `--db`. For a checkpoint handoff, ask for `session_checkpoint` with the objective and remaining steps, then pass its `session_id` or `checkpoint_id` to `session_resume` in the new session. [MCP tools and context budgets](MCP.md)
+   The new session reads the same SQLite file because the server is bound to the same `--worktree` and `--db`. For a checkpoint handoff, ask for `session_checkpoint` with the objective, remaining steps and a fresh `request_key` for each new checkpoint, such as `vscode-handoff-01`; reuse the same `request_key` only when retrying the identical request, as described in [MCP tools and context budgets](MCP.md). Then pass its `session_id` or `checkpoint_id` to `session_resume` in the new session.
