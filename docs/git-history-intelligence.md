@@ -58,7 +58,7 @@ Git, path and workspace dependencies are listed without a constraint. A malforme
 
 ## Why was a scan partial? (source checkout)
 
-Open **Discover this project** or run `agentmemory git status --json`. Read `coverage` and `history_coverage` for persistent counts, including on cache hits. Refresh older snapshots once with `agentmemory git scan` after upgrading to snapshot format 11; saved decisions remain untouched.
+Open **Discover this project** or run `agentmemory git status --json`. Read `coverage` and `history_coverage` for persistent counts, including on cache hits. Refresh older snapshots once with `agentmemory git scan` after upgrading to source snapshot format 13; saved decisions remain untouched.
 
 - The total number of current paths in scope is `inspected + skipped`. Inspected paths include fully and partially inspected paths. Quick mode, prefix, and excluded directory filters apply before counting.
 - Each skipped HEAD path contributes once to `skip_breakdown`. Reasons include excluded or unsafe paths, the file count limit, oversized or unavailable blobs, the byte limit, binary data, encoding or line limits, and malformed input. Two paths sharing a blob count separately. `partial_breakdown` covers usable but incomplete results.

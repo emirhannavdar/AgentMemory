@@ -44,7 +44,7 @@ agentmemory git onboarding
 agentmemory dashboard
 ```
 
-The scan stores observations from committed code locally (`FORMAT = 12`; when upgrading from 0.3.1 or earlier, run `agentmemory git scan` once to refresh saved scans — saved decisions, Error Memory, and backups are preserved). The default window can miss older changes. A dependency change or revert tells you what changed, not why; review the commit before recording a decision. Diff preflight inspects staged, working-tree, or `--base <ref>` edits without persisting raw diff hunks or reading untracked files.
+The scan stores observations from committed code locally (`FORMAT = 13`; when upgrading from 0.3.1 or earlier, run `agentmemory git scan` once to refresh saved scans — saved decisions, Error Memory, and backups are preserved). The default window can miss older changes. A dependency change or revert tells you what changed, not why; review the commit before recording a decision. Diff preflight inspects staged, working-tree, or `--base <ref>` edits without persisting raw diff hunks or reading untracked files.
 
 ## New in 0.4.0
 
@@ -59,6 +59,8 @@ previous isolated uvx registration, preview `agentmemory setup --client codex --
 then omit `--dry-run` to apply it. Restart the client. The existing database path is preserved.
 
 Git preflight can flag a removed manifest key when it reappears. Try `agentmemory git preflight --staged --explain` or `agentmemory search --query cache --explain --json` to inspect ranking. Use `--fail-on-violation` on preflight or health to exit with code 3 for guardrail violations.
+
+Direct Go and Rust manifests are included in dependency discovery, history, diff preflight and dependency guardrails. Unresolved Cargo workspace aliases are reported as incomplete coverage rather than a clean guardrail pass. npm dependency history records declaration-group changes across manifest renames.
 
 ## Included since 0.3.1
 

@@ -1,12 +1,12 @@
 # Project status
 
-Updated **2026-12-19**. Current stable PyPI & Official MCP Registry release **0.3.1** (`16` MCP tools, snapshot `FORMAT = 11`). Phase 2 host validation continues.
+Updated **2026-12-25**. Current stable PyPI & Official MCP Registry release **0.3.1** (`16` MCP tools, snapshot `FORMAT = 11`). Phase 2 host validation continues.
 
 ## Local 0.4.0 candidate
 
 [First run](first-run.md) · [Release notes](RELEASE_NOTES.md) · [Publication checklist](stable-release-checklist.md)
 
-The candidate adds a disposable Redis demo, project status, isolated uvx pin upgrades and the merged community changes listed in the changelog. It still exposes 16 MCP tools. Git snapshot format 12 requires a new scan per worktree. Hosted validation and publication are pending.
+The candidate adds a disposable Redis demo, project status, isolated uvx pin upgrades, direct Go and Rust manifest dependency discovery, npm dependency-group transitions, and reproducible synthetic preflight benchmarks. It still exposes 16 MCP tools. Git snapshot format 13 requires a new scan per worktree. Unresolved Cargo workspace aliases remain a coverage gap; a guardrail with no verified match returns `unknown`. Hosted validation and publication are pending.
 
 ## Stable release 0.3.1
 

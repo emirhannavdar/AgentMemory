@@ -3,7 +3,7 @@
 ## 0.4.0 candidate
 
 - [First run](first-run.md) covers a disposable Git demo, read-only project status and MCP registration upgrades.
-- The candidate includes export batching, registration removal, relative path copying, ranking explanations, guardrail exit codes and manifest key reintroduction checks.
+- The candidate includes export batching, registration removal, relative path copying, ranking explanations, guardrail exit codes, manifest key reintroduction checks, npm dependency-group transitions, direct Go/Rust dependency discovery and synthetic preflight benchmarks (snapshot `FORMAT = 13`; 16 MCP tools).
 - Remaining release work includes hosted three-platform verification, TestPyPI, GitHub Release, PyPI and MCP Registry publication.
 
 ## Current stable track (`0.3.1`)
@@ -19,16 +19,13 @@
 - **[Shipped in 0.3.1](PROJECT_STATUS.md#stable-release-031)** — JSON export summaries (#145, PR #157), consistent portable v1 validation and mutually exclusive export options.
 - **Planned / in-progress directions (no promised release date):**
   - Collect reproducible reports on `0.3.1` setup, guardrails, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
-  - Evaluate Go/Rust manifest discovery (#132), historical decision impact views (#121), preflight `--explain` payloads (#122), reproducible synthetic benchmarks (#124), and live Claude Code / Cursor / VS Code handoffs.
+  - Evaluate historical decision impact views (#121) and live Claude Code / Cursor / VS Code handoffs. Go/Rust manifest discovery (#132), preflight `--explain` (#122), and synthetic benchmarks (#124) are included in the unpublished candidate.
 
 ## Open contribution tracks
 
 | Area | Next outcome |
 | --- | --- |
-| Ecosystem coverage | Add read-only Go (`go.mod`) and Rust (`Cargo.toml`) manifest dependency discovery ([#132](https://github.com/emirhannavdar/AgentMemory/issues/132)). |
 | Decision intelligence | Add read-only historical decision impact summary ([#121](https://github.com/emirhannavdar/AgentMemory/issues/121)). |
-| Explainability | Add optional `--explain` ranking and budget breakdown to CLI preflight ([#122](https://github.com/emirhannavdar/AgentMemory/issues/122)). |
-| Benchmarks | Add reproducible synthetic latency, budget, and guardrail benchmark runner ([#124](https://github.com/emirhannavdar/AgentMemory/issues/124)). |
 
 Find [open unassigned starter issues](https://github.com/emirhannavdar/AgentMemory/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22), browse all [open contribution tasks](https://github.com/emirhannavdar/AgentMemory/issues), or [propose a workflow](https://github.com/emirhannavdar/AgentMemory/discussions/categories/ideas). These are directions for contributors, without a promised release date.
 
