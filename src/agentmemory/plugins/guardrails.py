@@ -8,6 +8,7 @@ from packaging.utils import canonicalize_name
 from .._mcp.database import _read_database
 from ..database.store import find_git_project_id
 from ..git_intelligence.architecture.graph import build_graph
+from ..git_intelligence.history import manifest_ecosystem
 from ..git_intelligence.service import report as saved_report
 from ..git_intelligence.source import derive_javascript_dependency_groups
 from ..preferences import scope_key
@@ -48,7 +49,8 @@ def _dep_matches(rule_dep: str, candidate: str, ecosystem: str) -> bool:
     b = candidate.strip().lower()
     if a == b:
         return True
-    if ecosystem != "javascript" and not a.startswith("@") and not b.startswith("@"):
+    # Go module paths and npm names are exact; PyPI and crates.io fold separators.
+    if ecosystem not in ("javascript", "go") and not a.startswith("@") and not b.startswith("@"):
         return canonicalize_name(a) == canonicalize_name(b)
     return False
 
@@ -237,7 +239,7 @@ def evaluate_guardrails(
                             continue
                         if files is not None and diff_deltas is None and mpath not in files:
                             continue
-                        eco = "python" if mpath.endswith("pyproject.toml") else "javascript"
+                        eco = manifest_ecosystem(mpath)
                         if rule_eco != "any" and eco != rule_eco:
                             continue
                         if rule_groups and eco != "javascript":

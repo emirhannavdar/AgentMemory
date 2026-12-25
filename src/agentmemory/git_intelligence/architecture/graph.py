@@ -6,6 +6,7 @@ import sys
 
 from packaging.utils import canonicalize_name
 
+from ..history import CONFIG_KEY_ECOSYSTEMS, manifest_ecosystem
 from ..js_imports import resolve_js_relative_targets
 from ..python_imports import relative_targets
 
@@ -264,6 +265,9 @@ def build_graph(
     declared_deps: dict[str, set[str]] = defaultdict(set)
     manifests: list[dict] = []
     for row in sorted((r for r in rows if r["kind"] == "manifest"), key=lambda r: r["path"]):
+        if manifest_ecosystem(row["path"]) not in CONFIG_KEY_ECOSYSTEMS:
+            # Go and Rust dependencies never explain an unresolved Python or JS/TS import.
+            continue
         manifests.append(row)
         pkg_root = row.get("package") or "."
         for dep in row.get("dependencies", []):

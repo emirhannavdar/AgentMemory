@@ -11,7 +11,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
 from ..secret_filter import SecretDetectedError, reject_secrets
-from .history import MANIFESTS
+from .history import CONFIG_KEY_ECOSYSTEMS, MANIFESTS, manifest_ecosystem
 from .js_imports import JS_EXTENSION_SET, js_source, resolve_js_relative_targets
 from .python_imports import relative_targets
 from .workspaces import npm, pnpm, uv
@@ -52,6 +52,13 @@ MAX_CONFIG_SEGMENT_CHARS = 64
 _UNBROKEN_TOKEN_RE = re.compile(r"[A-Za-z0-9]{32,}")
 _NPM_NAME_RE = re.compile(r"^(?:@[a-z0-9._-]+/)?[a-z0-9._-]+$")
 _PYTHON_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$")
+_GO_MODULE_RE = re.compile(r"^[a-z0-9._~-]+(?:/[a-z0-9._~-]+)*$")
+_GO_VERSION_TOKEN_RE = re.compile(r"^v[0-9][0-9A-Za-z.+-]*$")
+_GO_DIRECTIVES = frozenset(
+    {"module", "go", "toolchain", "godebug", "require", "exclude", "replace", "retract", "tool", "ignore"}
+)
+_RUST_NAME_RE = re.compile(r"^[a-z0-9_][a-z0-9_-]*$")
+_CARGO_SECTIONS = (("dependencies", "runtime"), ("dev-dependencies", "dev"), ("build-dependencies", "build"))
 _CONFIG_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
 _EXCLUDED_PY_PROJECT_KEYS = frozenset({"dependencies", "optional-dependencies"})
 _JS_DICT_CONFIG_SECTIONS = ("scripts", "engines")
@@ -202,7 +209,7 @@ def python_source(text):
 
 
 def valid_package_name(value, *, ecosystem="python"):
-    """Validate a Python or npm package name per segment without relaxing secret filters."""
+    """Validate a Python, npm, Go or Rust package name per segment without relaxing secret filters."""
     if (
         not isinstance(value, str)
         or not 0 < len(value) <= MAX_PACKAGE_NAME_CHARS
@@ -230,6 +237,17 @@ def valid_package_name(value, *, ecosystem="python"):
         if len(chunks) > 2 or any(not c or c.startswith(".") or c.endswith(".") for c in chunks):
             return False
         segments = [seg for chunk in chunks for seg in re.split(r"[-._]+", chunk) if seg]
+    elif ecosystem == "go":
+        if not _GO_MODULE_RE.fullmatch(lower):
+            return False
+        chunks = lower.split("/")
+        if any(c.startswith(".") or c.endswith(".") for c in chunks):
+            return False
+        segments = [seg for chunk in chunks for seg in re.split(r"[-._~]+", chunk) if seg]
+    elif ecosystem == "rust":
+        if not _RUST_NAME_RE.fullmatch(lower):
+            return False
+        segments = [seg for seg in re.split(r"[-_]+", lower) if seg]
     else:
         return False
     if not 1 <= len(segments) <= MAX_PACKAGE_SEGMENTS:
@@ -419,6 +437,124 @@ def derive_javascript_dependency_groups(details):
             if section is not None:
                 buckets[section].add(dep_name)
     return {section: sorted(names_set) for section, names_set in buckets.items() if names_set}
+
+
+def parse_go_dependencies(text):
+    """Parse direct go.mod requirements without invoking Go.
+
+    Returns (accepted, details, filtered, indirect, go_version). Requirements marked
+    ``// indirect`` are counted, not listed. Raises ValueError when the file is malformed.
+    """
+    details = {}
+    filtered = 0
+    indirect = 0
+    go_version = ""
+    has_module = False
+    block = ""
+    for line in text.splitlines():
+        code, _, comment = line.partition("//")
+        code = code.strip()
+        if not code:
+            continue
+        if block:
+            if code == ")":
+                block = ""
+                continue
+            directive, args = block, code.split()
+        elif code.endswith("("):
+            block = code[:-1].strip()
+            if block not in _GO_DIRECTIVES:
+                raise ValueError("invalid_go_mod")
+            continue
+        else:
+            directive, *args = code.split()
+            if directive not in _GO_DIRECTIVES or not args:
+                raise ValueError("invalid_go_mod")
+        if directive == "module":
+            has_module = True
+        elif directive == "go":
+            go_version = args[0]
+        if directive != "require":
+            continue
+        if len(args) != 2:
+            raise ValueError("invalid_go_mod")
+        name, version = (
+            arg[1:-1] if len(arg) > 2 and arg[0] == arg[-1] and arg[0] in "\"`" else arg for arg in args
+        )
+        if not _GO_VERSION_TOKEN_RE.fullmatch(version):
+            raise ValueError("invalid_go_mod")
+        words = comment.split()
+        if words == ["indirect"] or words[:1] == ["indirect;"]:
+            indirect += 1
+            continue
+        try:
+            reject_secrets(name, version)
+        except SecretDetectedError:
+            filtered += 1
+            continue
+        if not valid_package_name(name, ecosystem="go"):
+            filtered += 1
+            continue
+        details.setdefault(name.lower(), {"constraint": _safe_constraint(version), "group": "runtime"})
+    if block or not has_module:
+        raise ValueError("invalid_go_mod")
+    return {name: name for name in details}, details, filtered, indirect, go_version
+
+
+def _strings(value):
+    """Collect every string inside a TOML dependency declaration for secret checks."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for key, item in value.items() for text in (key, *_strings(item))]
+    if isinstance(value, list):
+        return [text for item in value for text in _strings(item)]
+    return []
+
+
+def parse_rust_dependencies(doc):
+    """Parse Cargo.toml dependency tables, including target-specific ones.
+
+    Returns (accepted, details, filtered, error_reason). Renamed dependencies resolve to
+    their real crate name, and names compare with ``_`` and ``-`` treated as equal.
+    """
+    unsupported = None, {}, 0, "unsupported_dependency_declaration"
+    targets = doc.get("target", {})
+    if not isinstance(targets, dict) or any(not isinstance(table, dict) for table in targets.values()):
+        return unsupported
+    accepted = {}
+    details = {}
+    filtered = 0
+    for table in (doc, *targets.values()):
+        for section, group in _CARGO_SECTIONS:
+            block = table.get(section, {})
+            if not isinstance(block, dict):
+                return unsupported
+            for key, spec in block.items():
+                if isinstance(spec, str):
+                    name, version = key, spec
+                elif isinstance(spec, dict):
+                    name, version = spec.get("package", key), spec.get("version", "")
+                else:
+                    return unsupported
+                if not isinstance(name, str) or not isinstance(version, str):
+                    return unsupported
+                try:
+                    reject_secrets(key, *_strings(spec))
+                except SecretDetectedError:
+                    filtered += 1
+                    continue
+                if not valid_package_name(name, ecosystem="rust"):
+                    filtered += 1
+                    continue
+                display = name.lower()
+                norm = display.replace("_", "-")
+                accepted.setdefault(norm, display)
+                info = details.setdefault(norm, {"constraint": _safe_constraint(version), "group": group})
+                groups = info.get("groups", [info["group"]])
+                if group not in groups:
+                    info["groups"] = [*groups, group]
+    return accepted, details, filtered, None
 
 
 def _valid_config_segment(segment):
@@ -673,6 +809,31 @@ def javascript(text):
     return result
 
 
+def _dependency_facts(accepted, details, filtered, version):
+    result = dict(dependencies=sorted(accepted), dependency_details=details, runtime=runtime(version))
+    if filtered:
+        result["filtered_dependencies"] = filtered
+        result["limitation"] = f"Filtered {filtered} dependency declaration(s) that failed privacy or identifier bounds."
+    return result
+
+
+def go_manifest(text):
+    accepted, details, filtered, indirect, version = parse_go_dependencies(text)
+    result = _dependency_facts(accepted, details, filtered, version)
+    if indirect:
+        result["indirect_dependencies"] = indirect
+    return result
+
+
+def rust_manifest(text):
+    doc = tomllib.loads(text)
+    accepted, details, filtered, error_reason = parse_rust_dependencies(doc)
+    if error_reason is not None:
+        raise ValueError(error_reason)
+    package = doc.get("package", {})
+    return _dependency_facts(accepted, details, filtered, package.get("rust-version", ""))
+
+
 def headings(text):
     result = []
     references = {}
@@ -698,6 +859,10 @@ def parser(path):
         return python_manifest
     if name == "package.json":
         return javascript
+    if name == "go.mod":
+        return go_manifest
+    if name == "Cargo.toml":
+        return rust_manifest
     if name.endswith(".py"):
         return python_source
     if PurePosixPath(path).suffix in JS_EXTENSION_SET:
@@ -724,7 +889,11 @@ def analyze(path, raw):
 
 def code_map(tree, facts, emit, manifests):
     packages = {PurePosixPath(p).parent for p in tree if PurePosixPath(p).name in MANIFESTS}
-    roots = {str(p) for p in packages}
+    # Go and Rust manifests must not change how Python and JS/TS imports are scoped.
+    import_packages = {
+        PurePosixPath(p).parent for p in tree if manifest_ecosystem(p) in CONFIG_KEY_ECOSYSTEMS
+    }
+    roots = {str(p) for p in import_packages}
     modules = {}
     python_packages = {}
     js_packages = {}
@@ -738,7 +907,8 @@ def code_map(tree, facts, emit, manifests):
             js_packages[path] = nearest(path, roots)
     for path, blob in tree.items():
         file = PurePosixPath(path)
-        package = next((p for p in file.parents if p in packages), PurePosixPath("."))
+        scope = import_packages if file.suffix == ".py" or file.suffix in JS_EXTENSION_SET else packages
+        package = next((p for p in file.parents if p in scope), PurePosixPath("."))
         role = "file"
         if file.name in MANIFESTS:
             role = "manifest"

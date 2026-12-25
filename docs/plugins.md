@@ -107,7 +107,7 @@ message = "Project stays local-first on SQLite; review before adding Redis."
 For JavaScript, [guardrail-no-momentjs.toml](../examples/plugins/guardrail-no-momentjs.toml) requests review (`review_required`) for `moment` in `package.json`. It does not match `moment-timezone` or a Python dependency named `moment`.
 
 Optional fields for `kind = "dependency"`:
-- `ecosystem`: `"any"`, `"python"`, or `"javascript"` (defaults to `"any"`).
+- `ecosystem`: `"any"`, `"python"`, `"javascript"`, `"go"`, or `"rust"` (defaults to `"any"`). Go dependencies are full module paths such as `github.com/redis/go-redis/v9`.
 - `package`: bounded repository-relative package path or glob (e.g., `"apps/api"`) to restrict scope within a monorepo.
 - `decision_id`: positive integer referencing a confirmed decision in the same project.
 

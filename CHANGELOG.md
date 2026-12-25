@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read direct Go (`go.mod`) and Rust (`Cargo.toml`) dependencies in Git scans, dependency history, staged preflight and dependency guardrails (#132). Refresh saved Git scans for format 13.
+
 ### 0.4.0
 
 - Add an isolated Redis revert demo, Dashboard quick-start guidance and read-only project status with JSON output.

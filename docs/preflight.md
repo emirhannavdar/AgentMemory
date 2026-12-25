@@ -16,7 +16,7 @@ For MCP, call read-only `git_diff_preflight` with `{"target":"staged","byte_budg
 
 When a saved scan is available, deterministic V1 reintroduction detection checks three observed signals:
 
-- **Dependency reintroduction:** a manifest (`pyproject.toml` or `package.json`) adds a dependency previously removed in scanned history.
+- **Dependency reintroduction:** a manifest (`pyproject.toml`, `package.json`, `go.mod` or `Cargo.toml`) adds a dependency previously removed in scanned history.
 - **Exact reverted blob restoration:** a changed file's Git blob hash matches a blob previously reverted or inverted.
 - **Previously deleted file restoration:** a newly added file path matches a file deleted in an earlier scanned commit.
 

@@ -47,6 +47,15 @@ For committed `package.json` manifests, discovery retains the flat `dependencies
 
 When a package moves between sections or changes multi-section membership (for example, `devDependencies` to `dependencies`, or `dependencies` + `peerDependencies` to `dependencies`) without leaving `package.json`, history records a `group_changed` observation (`old_group`/`new_group` alongside `old_groups`/`new_groups`) rather than a removal from the project. Limits: only standard semver/range syntax is retained in stored constraints (URLs, local/relative paths such as `./pkg` or `../pkg`, and VCS/file/workspace locators are omitted), raw `scripts` commands are never retained, and static declarations do not verify lockfile-resolved versions.
 
+## Go and Rust dependencies (source checkout)
+
+Discovery also reads direct dependencies from committed `go.mod` and `Cargo.toml` files. It parses them as data and never runs `go` or `cargo`. Refresh older snapshots once with `agentmemory git scan`.
+
+- **Go:** single-line and block `require` entries. Entries marked `// indirect` are counted in `indirect_dependencies` and left out of the dependency list, so a module that becomes direct is recorded as added. `replace` and `exclude` are not applied.
+- **Rust:** `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`, including their `[target.*]` forms. A renamed dependency is recorded under its `package` name, and `_` and `-` are treated as equal. `[workspace.dependencies]` is not listed because it declares shared versions, not use by a crate.
+
+Git, path and workspace dependencies are listed without a constraint. A malformed manifest is reported as a coverage gap. Architecture graphs, workspace packages and configuration key history still cover Python and JavaScript/TypeScript only.
+
 ## Why was a scan partial? (source checkout)
 
 Open **Discover this project** or run `agentmemory git status --json`. Read `coverage` and `history_coverage` for persistent counts, including on cache hits. Refresh older snapshots once with `agentmemory git scan` after upgrading to snapshot format 11; saved decisions remain untouched.

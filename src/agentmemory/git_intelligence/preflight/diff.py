@@ -11,18 +11,22 @@ from pathlib import Path, PurePosixPath
 from packaging.utils import canonicalize_name
 
 from ...project import run_git
-from ..history import MANIFESTS, changes
+from ..history import MANIFESTS, changes, manifest_ecosystem
 from ..reader import MAX_FILE, MAX_TOTAL, Reader, ScanError, allowed, decode
 from ..source import (
     MAX_FACT_BYTES,
     derive_javascript_dependency_groups,
+    go_manifest,
     javascript,
     parse_javascript_config_keys,
+    parse_go_dependencies,
     parse_javascript_dependencies,
     parse_javascript_dependency_details,
     parse_python_config_keys,
     parse_python_dependencies,
+    parse_rust_dependencies,
     python_manifest,
+    rust_manifest,
 )
 
 MAX_DIFF_FILES = 20
@@ -47,21 +51,13 @@ MANIFEST_REASON_MESSAGES = {
     "unsupported_encoding": "Manifest uses an unsupported text encoding (non-UTF-8).",
     "invalid_toml": "Manifest contains invalid TOML; dependency changes could not be verified.",
     "invalid_json": "Manifest contains invalid JSON; dependency changes could not be verified.",
+    "invalid_go_mod": "Manifest contains invalid go.mod syntax; dependency changes could not be verified.",
     "dynamic_dependencies": "Manifest declares dynamic dependencies; static dependency diff is incomplete.",
     "unsupported_dependency_declaration": "Manifest uses an unsupported dependency declaration format.",
     "filtered_dependencies": "Manifest contains dependency declarations filtered by privacy or identifier bounds; dependency diff is incomplete.",
     "filtered_config_keys": "Manifest contains configuration keys filtered by privacy or identifier bounds; config-key diff is incomplete.",
     "truncated_config_keys": "Manifest exceeds configuration key bounds; config-key diff is incomplete.",
 }
-
-
-def manifest_ecosystem(path: str) -> str:
-    name = PurePosixPath(path).name
-    if name == "pyproject.toml":
-        return "python"
-    if name == "package.json":
-        return "javascript"
-    return ""
 
 
 def normalize_dependency(ecosystem: str, name: str) -> str:
@@ -71,6 +67,8 @@ def normalize_dependency(ecosystem: str, name: str) -> str:
             return canonicalize_name(cleaned)
         except ValueError:
             return re.sub(r"[-_.]+", "-", cleaned).lower()
+    if ecosystem == "rust":
+        return cleaned.lower().replace("_", "-")
     return cleaned.lower()
 
 
@@ -271,6 +269,33 @@ def _parse_manifest_deps_with_groups(
         if len(json.dumps(parsed)) > MAX_FACT_BYTES:
             return None, None, "oversized_manifest"
         return accepted, _dep_groups_by_name(doc), None
+    if name == "go.mod":
+        try:
+            accepted, _details, filtered, _indirect, _version = parse_go_dependencies(text)
+        except ValueError:
+            return None, None, "invalid_go_mod"
+        if filtered:
+            return None, None, "filtered_dependencies"
+        if len(json.dumps(go_manifest(text))) > MAX_FACT_BYTES:
+            return None, None, "oversized_manifest"
+        return accepted, None, None
+    if name == "Cargo.toml":
+        try:
+            doc = tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            return None, None, "invalid_toml"
+        accepted, _details, filtered, err_reason = parse_rust_dependencies(doc)
+        if err_reason is not None:
+            return None, None, err_reason
+        if filtered:
+            return None, None, "filtered_dependencies"
+        try:
+            parsed = rust_manifest(text)
+        except (ValueError, TypeError, AttributeError, RecursionError):
+            return None, None, "unsupported_dependency_declaration"
+        if len(json.dumps(parsed)) > MAX_FACT_BYTES:
+            return None, None, "oversized_manifest"
+        return accepted, None, None
     return None, None, "unsupported_dependency_declaration"
 
 
