@@ -90,3 +90,64 @@ agentmemory dashboard --db ../personal.sqlite3
 Open [Agents](dashboard.md#check-which-agents-share-memory) and compare the absolute paths. **Copy setup** preserves the active custom database. Use the same explicit `--db` for CLI commands. Without an explicit database the running server may inherit `AGENTMEMORY_DB` from its client. Setup preserves conflicting registrations for the same client in a worktree. Review them locally before switching.
 
 Separate files help avoid accidental sharing. Anyone with filesystem access under the same OS profile may still read both files and backups. Use separate OS users and filesystem permissions for access control. Review client privacy settings before sharing retrieved content with a model provider.
+
+## VS Code worktree and session handoff
+
+This walkthrough uses a disposable Git project and a separate SQLite file, so nothing touches your real project memory. VS Code (GitHub Copilot MCP or a compatible extension) reads `.vscode/mcp.json`. No AgentMemory account or paid service is required; the server and database stay local.
+
+1. Create a disposable project with one commit.
+
+   ```sh
+   mkdir vscode-handoff-demo
+   cd vscode-handoff-demo
+   git init
+   printf 'print("demo")\n' > app.py
+   git add app.py
+   git commit -m "Initial demo commit"
+   ```
+
+2. Preview the registration with a database outside the repository, then apply the same command without `--dry-run`.
+
+   ```sh
+   agentmemory setup --client vscode --db ../vscode-demo.sqlite3 --dry-run
+   agentmemory setup --client vscode --db ../vscode-demo.sqlite3
+   agentmemory doctor --mcp --db ../vscode-demo.sqlite3
+   ```
+
+   The dry run prints the resolved command, arguments and target path and writes nothing. Setup adds only the AgentMemory entry, preserves other settings and excludes `.vscode/mcp.json` through Git's local ignore rules. The first saved decision creates the database.
+
+3. Check the entry. `.vscode/mcp.json` contains `servers.agentmemory` under the top-level `servers` object (not `mcpServers`), with `type: "stdio"`.
+
+   ```json
+   {
+     "servers": {
+       "agentmemory": {
+         "command": "C:/path/to/python.exe",
+         "args": [
+           "-I",
+           "-m",
+           "agentmemory.mcp_server",
+           "--worktree",
+           "C:/path/to/vscode-handoff-demo",
+           "--db",
+           "C:/path/to/vscode-demo.sqlite3"
+         ],
+         "type": "stdio"
+       }
+     }
+   }
+   ```
+
+   Keep `servers` and the `agentmemory` key exactly as written. Let setup write the paths: it resolves relative `--db` values to absolute paths.
+
+4. Distinguish the local diagnostic from a live editor call. `agentmemory doctor --mcp` starts the server itself, completes the stdio handshake and checks the required tool list. A `[PASS] MCP stdio` line confirms only the local handshake and required tool list; it does not test database writes or prove that VS Code launched the server. A live call succeeds only when the agent in the editor returns actual memory content, such as a decision ID or a search result. If saving fails, check that the parent directory of `--db` exists and is writable before reloading the project session. If the editor's tool list is empty or a call still fails, reload the project session and approve the server even when `doctor --mcp` passes. The [supported agents](../README.md#supported-agents) table currently lists the VS Code live editor test as pending.
+
+5. Store a synthetic decision in the editor chat.
+
+   > Use AgentMemory memory_store to save the decision "VS Code handoff demo uses a dedicated database" with the body "The disposable walkthrough keeps demo memory out of the main project database." Do not add evidence.
+
+   `memory_store` returns the saved decision ID. Open a new chat session in the same project window and retrieve it.
+
+   > Use AgentMemory memory_search with the query "dedicated database" and limit 5. Return the matching decision title and body.
+
+   The new session reads the same SQLite file because the server is bound to the same `--worktree` and `--db`. For a checkpoint handoff, ask for `session_checkpoint` with the objective, remaining steps and a fresh `request_key` for each new checkpoint, such as `vscode-handoff-01`; reuse the same `request_key` only when retrying the identical request, as described in [MCP tools and context budgets](MCP.md). Then pass its `session_id` or `checkpoint_id` to `session_resume` in the new session.
