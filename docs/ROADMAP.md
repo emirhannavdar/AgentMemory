@@ -1,12 +1,12 @@
 # Roadmap
 
-## 0.4.0 candidate
+## Current stable release 0.4.0
 
 - [First run](first-run.md) covers a disposable Git demo, read-only project status and MCP registration upgrades.
-- The candidate includes export batching, registration removal, relative path copying, ranking explanations, guardrail exit codes, manifest key reintroduction checks, npm dependency-group transitions, direct Go/Rust dependency discovery and synthetic preflight benchmarks (snapshot `FORMAT = 13`; 16 MCP tools).
-- Remaining release work includes hosted three-platform verification, TestPyPI, GitHub Release, PyPI and MCP Registry publication.
+- The release includes export batching, registration removal, relative path copying, ranking explanations, guardrail exit codes, manifest key reintroduction checks, npm dependency-group transitions, direct Go/Rust dependency discovery and synthetic preflight benchmarks (snapshot `FORMAT = 13`; 16 MCP tools).
+- See [release evidence](PROJECT_STATUS.md#stable-release-040) for hosted validation, TestPyPI, GitHub, PyPI and Registry results.
 
-## Current stable track (`0.3.1`)
+## Prior stable track (`0.3.1`) and next directions
 
 - **Previous stable releases:** `0.1.0` (local SQLite/FTS5 memory, checkpoints, Memory Health, TOML plugins, Git Intelligence, 12 stdio MCP tools — [PROJECT_STATUS.md](PROJECT_STATUS.md#stable-release-010)) and `0.2.0` (Historical Risk, Git Architecture, Git Diff Preflight + V1 reintroduction checks, CLI byte budgets, Official MCP Registry, 14 stdio MCP tools — [PROJECT_STATUS.md](PROJECT_STATUS.md#stable-release-020)).
 - **Included in `0.3.1` (`16` MCP tools, snapshot `FORMAT = 11`):**
@@ -18,8 +18,8 @@
   - Static JS/TS relative imports (#67), npm dependency groups (#43), HEAD vs historical scan coverage breakdowns (`FORMAT = 11`, #44), dependency timelines (`git_dependency_history`, #88), saved architecture comparisons (`git_architecture_diff`, #89), interactive graph selection (#93), `uvx` setup (#92), and [Python CLI names and aliases](git-history-intelligence.md#discover-python-cli-commands-source-checkout) (#42).
 - **[Shipped in 0.3.1](PROJECT_STATUS.md#stable-release-031)** — JSON export summaries (#145, PR #157), consistent portable v1 validation and mutually exclusive export options.
 - **Planned / in-progress directions (no promised release date):**
-  - Collect reproducible reports on `0.3.1` setup, guardrails, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
-  - Evaluate historical decision impact views (#121) and live Claude Code / Cursor / VS Code handoffs. Go/Rust manifest discovery (#132), preflight `--explain` (#122), and synthetic benchmarks (#124) are included in the unpublished candidate.
+  - Collect reproducible reports on `0.4.0` setup, guardrails, missing evidence, and stale decisions; prioritize data loss, cross-project leakage, and incorrect evidence over feature requests.
+  - Evaluate historical decision impact views (#121) and live Claude Code / Cursor / VS Code handoffs. Go/Rust manifest discovery (#132), preflight `--explain` (#122), and synthetic benchmarks (#124) are shipped in 0.4.0.
 
 ## Open contribution tracks
 

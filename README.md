@@ -2,7 +2,7 @@
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-emirhannavdar-agentmemory-79e0f3b4/badge.svg)](https://www.tensorblock.co/mcp/servers/github-emirhannavdar-agentmemory-79e0f3b4) [![AgentMemory MCP server on Glama](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory/badges/score.svg)](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory)
 
-[![PyPI stable](https://img.shields.io/badge/PyPI-0.3.1-147d68)](https://pypi.org/project/agentmemory-local/0.3.1/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-0.3.1-0f766e)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.emirhannavdar%2Fagentmemory/versions/0.3.1) [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab)](https://pypi.org/project/agentmemory-local/0.3.1/) [![CI](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
+[![PyPI stable](https://img.shields.io/badge/PyPI-0.4.0-147d68)](https://pypi.org/project/agentmemory-local/0.4.0/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-0.4.0-0f766e)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.emirhannavdar%2Fagentmemory/versions/0.4.0) [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab)](https://pypi.org/project/agentmemory-local/0.4.0/) [![CI](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emirhannavdar/AgentMemory/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
 **Stop your coding agent from reintroducing reverted code, breaking dependency cycles, or ignoring past decisions.**
 
@@ -10,34 +10,34 @@ Before your first saved conversation, AgentMemory scans local Git history to fla
 
 [Before you edit](#before-you-change-the-cache) · [Quick start](#quick-start) · [Connect an agent](#connect-an-agent) · [Session handoff](#try-a-handoff) · [Contribute](#contribute) · [Discussions](https://github.com/emirhannavdar/AgentMemory/discussions)
 
-**[New in 0.3.1](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.3.1)** · Portable exports now check import limits before writing. Add `--json` to get [record counts and a checksum](docs/database-backup.md#export-summaries-031) without printing your decisions.
+**[New in 0.4.0](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.4.0)** · Disposable Redis revert demo, project status, safe MCP pin upgrades, direct Go/Rust dependency discovery and clearer Git preflight evidence.
 
-### Try the 0.4.0 source preview
+### Try the 0.4.0 demo
 
-From a checkout of this repository, run `uv run --locked agentmemory demo --dashboard`. A disposable Git project stages Redis after a revert. Inspect the warning, the removal commit and the linked SQLite decision. For terminal output only, omit `--dashboard`. [First run, status and safe MCP upgrades](docs/first-run.md)
+Run `uvx --from agentmemory-local==0.4.0 agentmemory demo --dashboard`. A disposable Git project stages Redis after a revert. Inspect the warning, the removal commit and the linked SQLite decision. For terminal output only, omit `--dashboard`. [First run, status and safe MCP upgrades](docs/first-run.md)
 
-The published installation examples below target 0.3.1. The source preview uses Git snapshot format 13. Refresh older scans once per worktree.
+The published installation examples below target 0.4.0. Git snapshot format 13 requires refreshing older scans once per worktree.
 
 ### 30-second overview
 
 | Capability | What it gives your coding agent | Availability |
 | --- | --- | --- |
-| **Git Diff Preflight & Reintroduction Checks** | Reviews `--staged`, `--working-tree`, and `--base` diffs for removed dependencies, exact reverted blobs, deleted files, and linked decisions without storing raw diff hunks (`git_diff_preflight`). | PyPI `0.3.1` |
-| **Decision Guardrails** | Opt-in deterministic TOML rules (`type = "guardrail"`) for manifest dependencies and static module/package boundaries evaluated across `health`, `git preflight`, MCP, and Dashboard. | PyPI `0.3.1` |
-| **Git Architecture & Dependency Evolution** | Extracts directed package/module edges (Python + JS/TS relative imports), exact Tarjan SCC cycles, saved architecture diffs (`git_architecture_diff`), and chronological dependency timelines (`git_dependency_history`). | PyPI `0.3.1` |
-| **Historical Change Risk** | Surfaces repeated fixes, reversals, linked errors, and stale decisions per file with file-level coverage tracking; keeps genuinely incomplete coverage explicitly `unknown` (`git risk`). | PyPI `0.3.1` |
-| **Cross-Agent Session Handoff** | Shares decisions, error fixes, and checkpoints across Codex, Claude Code, Cursor, and VS Code (`.vscode/mcp.json`) with worktree/clone isolation and strict UTF-8 byte budgets (`16` MCP tools). | PyPI `0.3.1` |
-| **Local-First SQLite + Portable Bundles** | One local SQLite/FTS5 database, optional CPU embeddings, loopback web dashboard, and versioned SHA-256-checked portable export/import — no cloud service, API key, or telemetry. | PyPI `0.3.1` |
+| **Git Diff Preflight & Reintroduction Checks** | Reviews `--staged`, `--working-tree`, and `--base` diffs for removed dependencies, exact reverted blobs, deleted files, and linked decisions without storing raw diff hunks (`git_diff_preflight`). | PyPI `0.4.0` |
+| **Decision Guardrails** | Opt-in deterministic TOML rules (`type = "guardrail"`) for manifest dependencies and static module/package boundaries evaluated across `health`, `git preflight`, MCP, and Dashboard. | PyPI `0.4.0` |
+| **Git Architecture & Dependency Evolution** | Extracts directed package/module edges (Python + JS/TS relative imports), exact Tarjan SCC cycles, saved architecture diffs (`git_architecture_diff`), and chronological dependency timelines (`git_dependency_history`). | PyPI `0.4.0` |
+| **Historical Change Risk** | Surfaces repeated fixes, reversals, linked errors, and stale decisions per file with file-level coverage tracking; keeps genuinely incomplete coverage explicitly `unknown` (`git risk`). | PyPI `0.4.0` |
+| **Cross-Agent Session Handoff** | Shares decisions, error fixes, and checkpoints across Codex, Claude Code, Cursor, and VS Code (`.vscode/mcp.json`) with worktree/clone isolation and strict UTF-8 byte budgets (`16` MCP tools). | PyPI `0.4.0` |
+| **Local-First SQLite + Portable Bundles** | One local SQLite/FTS5 database, optional CPU embeddings, loopback web dashboard, and versioned SHA-256-checked portable export/import — no cloud service, API key, or telemetry. | PyPI `0.4.0` |
 
 ```sh
-uv tool install agentmemory-local==0.3.1
+uv tool install agentmemory-local==0.4.0
 agentmemory setup --client codex        # or claude / cursor / vscode
 agentmemory git scan --limit 200
 agentmemory git preflight --staged      # review staged edits before committing
 agentmemory dashboard
 ```
 
-> Or run the MCP stdio server directly via `uvx --no-config agentmemory-local==0.3.1 --worktree /absolute/path/to/your/git-worktree`.
+> Or run the MCP stdio server directly via `uvx --no-config agentmemory-local==0.4.0 --worktree /absolute/path/to/your/git-worktree`.
 
 <details>
 <summary>How AgentMemory compares to plain Markdown notes and hosted memory services</summary>
@@ -132,7 +132,7 @@ In [eight controlled questions](docs/git-context-benchmark.md), 2,048 bytes per 
 Use Python 3.12+, Git and [uv](https://docs.astral.sh/uv/). Run these commands in a Git project with at least one commit. You can try the dashboard without an agent account — follow the [disposable project walkthrough](docs/dashboard.md#walk-through-a-first-decision-in-a-disposable-project) for a non-Git demo, or use the [Redis walkthrough](docs/redis-walkthrough.md) for a Git-backed example.
 
 ```sh
-uv tool install agentmemory-local==0.3.1
+uv tool install agentmemory-local==0.4.0
 agentmemory doctor --mcp
 agentmemory git scan --dry-run
 agentmemory git scan --limit 200
@@ -169,11 +169,11 @@ The CLI, dashboard and MCP server share a local SQLite database. You choose what
 
 ## Install
 
-For the latest stable version, run `uv tool install agentmemory-local`. The examples pin 0.3.1 for reproducibility.
+For the latest stable version, run `uv tool install agentmemory-local`. The examples pin 0.4.0 for reproducibility.
 
 **Python 3.12+ · Git · Windows, Linux and macOS**
 
-[PyPI stable](https://pypi.org/project/agentmemory-local/0.3.1/) · [Release notes](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.3.1)
+[PyPI stable](https://pypi.org/project/agentmemory-local/0.4.0/) · [Release notes](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.4.0)
 
 ### Connect an agent
 
@@ -184,7 +184,7 @@ agentmemory setup --client codex
 agentmemory doctor --mcp
 ```
 
-Restart the client and approve the server if prompted. Open **Agents** to inspect the worktree and database. `agentmemory-local` `0.3.1` exposes **16** local MCP tools (verify live with `agentmemory doctor --mcp`). Check the client separately by asking it to read a finding.
+Restart the client and approve the server if prompted. Open **Agents** to inspect the worktree and database. `agentmemory-local` `0.4.0` exposes **16** local MCP tools (verify live with `agentmemory doctor --mcp`). Check the client separately by asking it to read a finding.
 
 | Purpose | MCP tools |
 | --- | --- |
@@ -198,10 +198,9 @@ Restart the client and approve the server if prompted. Open **Agents** to inspec
 
 ### Other install options
 
-- **uvx** — Launch the MCP server directly with `uvx --no-config agentmemory-local==0.3.1 --worktree /absolute/path/to/your/git-worktree`.
-- **pip** — Run `python -m pip install agentmemory-local==0.3.1` in a dedicated virtual environment. Keep the environment installed.
-- **Upgrade from 0.3.0** — For a uv tool installation, run `uv tool install --upgrade agentmemory-local==0.3.1` and restart your client. Update any pinned `uvx` configuration to 0.3.1. No database migration or Git rescan is required.
-- **Upgrade from 0.2.0 or an earlier release** — Back up your database, then run `uv tool install --upgrade agentmemory-local==0.3.1` if you used uv. Restart the client, check `agentmemory doctor --mcp`, and refresh older Git scans once (`FORMAT = 11`).
+- **uvx** — Launch the MCP server directly with `uvx --no-config agentmemory-local==0.4.0 --worktree /absolute/path/to/your/git-worktree`.
+- **pip** — Run `python -m pip install agentmemory-local==0.4.0` in a dedicated virtual environment. Keep the environment installed.
+- **Upgrade from 0.3.1 or an earlier release** — Back up your database, then run `uv tool install --upgrade agentmemory-local==0.4.0` if you used uv. Preview isolated uvx pin updates with `agentmemory setup --client codex --uvx --upgrade --dry-run` (use the appropriate client), apply after review, restart the client, check `agentmemory doctor --mcp`, and refresh older Git scans once per worktree (`FORMAT = 13`). Saved decisions, checkpoints and portable v1 bundles need no migration.
 - **Agent-assisted source install** — Open your target project in a coding agent that can run local commands and send the prompt below. This installs the repository version, which may differ from the pinned package.
 
 ```text
@@ -279,7 +278,7 @@ Use **Decisions → Export** for Markdown or JSONL, or run `agentmemory export -
 
 ### Glama MCP listing
 
-You can inspect AgentMemory's metadata, tool list, and quality score on [Glama MCP Servers](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory). Because AgentMemory runs locally over `stdio` rather than as a hosted HTTP/SSE endpoint, try it locally with the [disposable first-decision walkthrough](docs/dashboard.md#walk-through-a-first-decision-in-a-disposable-project) or `uvx --no-config agentmemory-local==0.3.1 --worktree /path/to/repo`.
+You can inspect AgentMemory's metadata, tool list, and quality score on [Glama MCP Servers](https://glama.ai/mcp/servers/emirhannavdar/AgentMemory). Because AgentMemory runs locally over `stdio` rather than as a hosted HTTP/SSE endpoint, try it locally with the [disposable first-decision walkthrough](docs/dashboard.md#walk-through-a-first-decision-in-a-disposable-project) or `uvx --no-config agentmemory-local==0.4.0 --worktree /path/to/repo`.
 
 ## Contribute
 
