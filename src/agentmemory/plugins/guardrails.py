@@ -45,12 +45,14 @@ def _glob_match(pattern: str, path: str) -> bool:
 
 
 def _dep_matches(rule_dep: str, candidate: str, ecosystem: str) -> bool:
+    if ecosystem == "go":
+        return rule_dep.strip() == candidate.strip()
     a = rule_dep.strip().lower()
     b = candidate.strip().lower()
     if a == b:
         return True
-    # Go module paths and npm names are exact; PyPI and crates.io fold separators.
-    if ecosystem not in ("javascript", "go") and not a.startswith("@") and not b.startswith("@"):
+    # npm names keep their separators; PyPI and crates.io fold them.
+    if ecosystem != "javascript" and not a.startswith("@") and not b.startswith("@"):
         return canonicalize_name(a) == canonicalize_name(b)
     return False
 
@@ -172,9 +174,9 @@ def evaluate_guardrails(
                         delta_new_groups = delta.get("new_groups")
                         for removed_dep in delta.get("removed", []):
                             if _dep_matches(rule_dep, removed_dep, eco):
-                                cleared_in_diff.add((mpath, removed_dep.strip().lower()))
+                                cleared_in_diff.add((mpath, removed_dep.strip()))
                                 if prev_mpath:
-                                    cleared_in_diff.add((prev_mpath, removed_dep.strip().lower()))
+                                    cleared_in_diff.add((prev_mpath, removed_dep.strip()))
                         # On a rename, evaluate the full proposed manifest under its destination package scope.
                         candidate_deps = (
                             delta.get("new_dependencies")
@@ -225,9 +227,9 @@ def evaluate_guardrails(
                                             }
                                         )
                                 else:
-                                    cleared_in_diff.add((mpath, moved_dep.strip().lower()))
+                                    cleared_in_diff.add((mpath, moved_dep.strip()))
                                     if prev_mpath:
-                                        cleared_in_diff.add((prev_mpath, moved_dep.strip().lower()))
+                                        cleared_in_diff.add((prev_mpath, moved_dep.strip()))
 
                 # 2. Check saved HEAD manifests (filtered by queried files when file-scoped).
                 if scan_ready:

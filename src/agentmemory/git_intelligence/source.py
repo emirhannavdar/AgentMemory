@@ -495,7 +495,8 @@ def parse_go_dependencies(text):
         if not valid_package_name(name, ecosystem="go"):
             filtered += 1
             continue
-        details.setdefault(name.lower(), {"constraint": _safe_constraint(version), "group": "runtime"})
+        # Module paths are case-sensitive, so the declared spelling is the identity.
+        details.setdefault(name, {"constraint": _safe_constraint(version), "group": "runtime"})
     if block or not has_module:
         raise ValueError("invalid_go_mod")
     return {name: name for name in details}, details, filtered, indirect, go_version

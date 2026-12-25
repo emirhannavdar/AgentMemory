@@ -32,7 +32,8 @@ def _utf8_bytes(value) -> int:
     return len(json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
-def _normalize_query(name: str) -> tuple[str, set[str]]:
+def _normalize_query(name: str) -> tuple[str, str, set[str]]:
+    """Return the query as typed (Go paths are case-sensitive), folded, and its folded variants."""
     if not isinstance(name, str):
         raise ScanError("Provide a dependency name.")
     cleaned = name.strip()
@@ -46,7 +47,7 @@ def _normalize_query(name: str) -> tuple[str, set[str]]:
     variants = {lower}
     if not lower.startswith("@") and "/" not in lower:
         variants.add(canonicalize_name(lower))
-    return lower, variants
+    return cleaned, lower, variants
 
 
 def classify_constraint_change(old_spec: str, new_spec: str, ecosystem: str) -> str:
@@ -192,7 +193,9 @@ def _pack(full: dict, budget: int | None) -> dict:
 
 def analyze_dependency_history(memory, dependency: str, *, budget: int | None = None) -> dict:
     """Return a chronological manifest dependency timeline from the saved Git scan."""
-    query, variants = _normalize_query(dependency)
+    exact, query, variants = _normalize_query(dependency)
+    if "/" in exact and not exact.startswith("@"):
+        query = exact
     if budget is not None and (type(budget) is not int or not 1024 <= budget <= 32768):
         raise ScanError("Choose a byte budget between 1024 and 32768.")
 
@@ -241,7 +244,12 @@ def analyze_dependency_history(memory, dependency: str, *, budget: int | None = 
                 errors_by_path[row["path"]].add(err_id)
         if row.get("kind") != "dependency":
             continue
-        dep_name = (row.get("dependency") or "").strip().lower()
+        dep_name = (row.get("dependency") or "").strip()
+        if (row.get("ecosystem") or manifest_ecosystem(row.get("path", ""))) == "go":
+            if dep_name == exact:
+                raw_dep_rows.append((idx, row))
+            continue
+        dep_name = dep_name.lower()
         dep_variants = {dep_name}
         if dep_name and not dep_name.startswith("@") and "/" not in dep_name:
             dep_variants.add(canonicalize_name(dep_name))
@@ -258,7 +266,10 @@ def analyze_dependency_history(memory, dependency: str, *, budget: int | None = 
 
     for _idx, row in chronological:
         manifest = row.get("path", "")
-        dep_name = (row.get("dependency") or query).lower()
+        dep_name = row.get("dependency") or query
+        ecosystem = row.get("ecosystem") or manifest_ecosystem(manifest)
+        if ecosystem != "go":
+            dep_name = dep_name.lower()
         manifests_seen.add(manifest)
         if "in_head_manifest" in row:
             in_head_by_manifest[manifest] = row["in_head_manifest"]
@@ -291,7 +302,7 @@ def analyze_dependency_history(memory, dependency: str, *, budget: int | None = 
             "event": action,
             "dependency": dep_name,
             "manifest": manifest,
-            "ecosystem": row.get("ecosystem") or manifest_ecosystem(manifest),
+            "ecosystem": ecosystem,
             "commit": commit_sha,
             "date": row.get("date"),
             "constraint_scope": row.get("constraint_scope", "manifest_declared"),

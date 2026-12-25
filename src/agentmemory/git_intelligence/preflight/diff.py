@@ -69,6 +69,8 @@ def normalize_dependency(ecosystem: str, name: str) -> str:
             return re.sub(r"[-_.]+", "-", cleaned).lower()
     if ecosystem == "rust":
         return cleaned.lower().replace("_", "-")
+    if ecosystem == "go":
+        return cleaned
     return cleaned.lower()
 
 

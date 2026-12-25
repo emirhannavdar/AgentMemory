@@ -62,15 +62,15 @@ retract [v1.0.0, v1.1.0] // published by mistake
     )
     assert "limitation" not in fact
     assert fact["dependencies"] == [
+        "github.com/BurntSushi/toml",
         "github.com/acme/legacy",
         "github.com/acme/snap",
-        "github.com/burntsushi/toml",
         "golang.org/x/sync",
         "gopkg.in/yaml.v3",
     ]
     assert fact["indirect_dependencies"] == 2
     assert fact["runtime"] == "1.22"
-    assert fact["dependency_details"]["github.com/burntsushi/toml"] == {"constraint": "v1.3.2", "group": "runtime"}
+    assert fact["dependency_details"]["github.com/BurntSushi/toml"] == {"constraint": "v1.3.2", "group": "runtime"}
     assert "broken" not in json.dumps(fact)
 
 
@@ -272,6 +272,42 @@ def test_guardrails_match_go_and_rust_manifests(project, monkeypatch, ecosystem,
 
     [saved] = evaluate_guardrails(project, include_passing=True)
     assert (saved["outcome"], saved["path"], saved["ecosystem"]) == ("violation", path, ecosystem)
+
+
+def test_go_module_paths_are_case_sensitive(project, monkeypatch):
+    monkeypatch.setattr(registry, "registry_path", lambda: project.database.parent / "plugins.db")
+    root = project.directory
+    upper, lower = "github.com/Acme/kit", "github.com/acme/kit"
+    both = analyze("go.mod", _go(f"{upper} v1.0.0", f"{lower} v2.0.0").encode())
+    assert both["dependencies"] == [upper, lower]
+    assert [both["dependency_details"][name]["constraint"] for name in (upper, lower)] == ["v1.0.0", "v2.0.0"]
+
+    _put(root, "go.mod", _go(f"{upper} v1.0.0", f"{lower} v1.0.0"))
+    commit(root, "chore: init")
+    _put(root, "go.mod", _go(f"{lower} v1.0.0"))
+    commit(root, "fix: drop one")
+    scan(project)
+    scope = scope_key(project.database, project.scope)
+    registry.change(scope, "install", data=_rule("any", upper))
+    registry.change(scope, "enable", "dep-rule")
+
+    removed = analyze_dependency_history(project, upper)
+    assert removed["dependency"] == upper
+    assert [(item["event"], item["dependency"]) for item in removed["items"]][-1] == ("removed", upper)
+    kept = analyze_dependency_history(project, lower)
+    assert "removed" not in [item["event"] for item in kept["items"]]
+
+    # Only the exact path is a reintroduction or matches the rule.
+    _put(root, "go.mod", _go(f"{lower} v1.1.0", "github.com/ACME/kit v1.0.0"))
+    git(root, "add", "-A")
+    result = analyze_diff(project, target="staged")
+    assert not _rows(result, "reintroduced_change") and not _rows(result, "guardrail")
+
+    _put(root, "go.mod", _go(f"{lower} v1.0.0", f"{upper} v1.0.0"))
+    git(root, "add", "-A")
+    result = analyze_diff(project, target="staged")
+    assert [row["dependency"] for row in _rows(result, "reintroduced_change")] == [upper]
+    assert [row["outcome"] for row in _rows(result, "guardrail")] == ["violation"]
 
 
 def test_guardrail_names_are_validated_per_ecosystem():

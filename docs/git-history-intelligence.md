@@ -51,8 +51,8 @@ When a package moves between sections or changes multi-section membership (for e
 
 Discovery also reads direct dependencies from committed `go.mod` and `Cargo.toml` files. It parses them as data and never runs `go` or `cargo`. Refresh older snapshots once with `agentmemory git scan`.
 
-- **Go:** single-line and block `require` entries. Entries marked `// indirect` are counted in `indirect_dependencies` and left out of the dependency list, so a module that becomes direct is recorded as added. `replace` and `exclude` are not applied.
-- **Rust:** `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`, including their `[target.*]` forms. A renamed dependency is recorded under its `package` name, and `_` and `-` are treated as equal. `[workspace.dependencies]` is not listed because it declares shared versions, not use by a crate.
+- **Go:** single-line and block `require` entries. Entries marked `// indirect` are counted in `indirect_dependencies` and left out of the dependency list, so a module that becomes direct is recorded as added. `replace` and `exclude` are not applied. Module paths keep their case, so query them exactly as `go.mod` spells them.
+- **Rust:** `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`, including their `[target.*]` forms. A renamed dependency is recorded under its `package` name, and `_` and `-` are treated as equal. `[workspace.dependencies]` is not listed because it declares shared versions, not use by a crate. A `workspace = true` dependency is recorded under its key in the crate, so an alias whose `package` is set only in the workspace root is not resolved.
 
 Git, path and workspace dependencies are listed without a constraint. A malformed manifest is reported as a coverage gap. Architecture graphs, workspace packages and configuration key history still cover Python and JavaScript/TypeScript only.
 
