@@ -46,6 +46,7 @@ NPM_DEPENDENCY_GROUPS = frozenset({"dependencies", "devDependencies", "peerDepen
 _OVERLY_BROAD_GLOBS = frozenset({"*", "**", "**/*", "./*", "./**"})
 _GLOB_RE = re.compile(r"^[A-Za-z0-9._/*-]+$")
 _DEP_NAME_RE = re.compile(r"^(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]{0,127}$")
+_GO_MODULE_RE = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[a-z0-9_~-][a-z0-9._~-]*)+$")
 
 
 def _check_glob(value, label):
@@ -82,14 +83,15 @@ def _check_guardrail(guardrail):
             raise ValueError("Dependency guardrail requires dependency, outcome and message.")
         dep = guardrail["dependency"]
         _text(dep, 128)
-        if not _DEP_NAME_RE.fullmatch(dep.strip().lower()):
-            raise ValueError("Provide a valid normalized dependency name.")
         eco = guardrail.get("ecosystem", "any")
-        if eco not in ("any", "python", "javascript"):
-            raise ValueError("Guardrail ecosystem must be any, python or javascript.")
+        if eco not in ("any", "python", "javascript", "go", "rust"):
+            raise ValueError("Guardrail ecosystem must be any, python, javascript, go or rust.")
+        name = dep.strip().lower()
+        if not _DEP_NAME_RE.fullmatch(name) and not (eco in ("any", "go") and _GO_MODULE_RE.fullmatch(name)):
+            raise ValueError("Provide a valid normalized dependency name.")
         if "groups" in guardrail:
             groups = guardrail["groups"]
-            if eco == "python":
+            if eco in ("python", "go", "rust"):
                 raise ValueError("Guardrail groups scoping is only supported for npm (javascript) dependencies.")
             if (
                 not isinstance(groups, list)

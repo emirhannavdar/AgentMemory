@@ -8,6 +8,7 @@ from packaging.utils import canonicalize_name
 from .._mcp.database import _read_database
 from ..database.store import find_git_project_id
 from ..git_intelligence.architecture.graph import build_graph
+from ..git_intelligence.history import manifest_ecosystem
 from ..git_intelligence.service import report as saved_report
 from ..git_intelligence.source import derive_javascript_dependency_groups
 from ..preferences import scope_key
@@ -44,10 +45,13 @@ def _glob_match(pattern: str, path: str) -> bool:
 
 
 def _dep_matches(rule_dep: str, candidate: str, ecosystem: str) -> bool:
+    if ecosystem == "go":
+        return rule_dep.strip() == candidate.strip()
     a = rule_dep.strip().lower()
     b = candidate.strip().lower()
     if a == b:
         return True
+    # npm names keep their separators; PyPI and crates.io fold them.
     if ecosystem != "javascript" and not a.startswith("@") and not b.startswith("@"):
         return canonicalize_name(a) == canonicalize_name(b)
     return False
@@ -170,9 +174,9 @@ def evaluate_guardrails(
                         delta_new_groups = delta.get("new_groups")
                         for removed_dep in delta.get("removed", []):
                             if _dep_matches(rule_dep, removed_dep, eco):
-                                cleared_in_diff.add((mpath, removed_dep.strip().lower()))
+                                cleared_in_diff.add((mpath, removed_dep.strip()))
                                 if prev_mpath:
-                                    cleared_in_diff.add((prev_mpath, removed_dep.strip().lower()))
+                                    cleared_in_diff.add((prev_mpath, removed_dep.strip()))
                         # On a rename, evaluate the full proposed manifest under its destination package scope.
                         candidate_deps = (
                             delta.get("new_dependencies")
@@ -223,9 +227,9 @@ def evaluate_guardrails(
                                             }
                                         )
                                 else:
-                                    cleared_in_diff.add((mpath, moved_dep.strip().lower()))
+                                    cleared_in_diff.add((mpath, moved_dep.strip()))
                                     if prev_mpath:
-                                        cleared_in_diff.add((prev_mpath, moved_dep.strip().lower()))
+                                        cleared_in_diff.add((prev_mpath, moved_dep.strip()))
 
                 # 2. Check saved HEAD manifests (filtered by queried files when file-scoped).
                 if scan_ready:
@@ -237,7 +241,7 @@ def evaluate_guardrails(
                             continue
                         if files is not None and diff_deltas is None and mpath not in files:
                             continue
-                        eco = "python" if mpath.endswith("pyproject.toml") else "javascript"
+                        eco = manifest_ecosystem(mpath)
                         if rule_eco != "any" and eco != rule_eco:
                             continue
                         if rule_groups and eco != "javascript":
@@ -306,12 +310,23 @@ def evaluate_guardrails(
                     continue
 
                 # Determine whether coverage is sufficient to declare clean/passing.
+                # Unresolved Cargo names only matter to rules that can match a Rust crate.
+                rust_rule = rule_eco in ("any", "rust")
                 diff_manifest_incomplete = bool(
-                    diff_coverage and diff_coverage.get("manifest_analysis") in ("partial", "unavailable")
+                    diff_coverage
+                    and diff_coverage.get("manifest_analysis") in ("partial", "unavailable")
+                    and (
+                        rust_rule
+                        or any(
+                            issue.get("reason") != "unresolved_workspace_dependencies"
+                            for issue in diff_coverage.get("manifest_issues") or [{}]
+                        )
+                    )
                 )
                 saved_manifest_incomplete = any(
                     row.get("kind") == "manifest"
                     and (row.get("filtered_dependencies") or row.get("limitation"))
+                    and (rust_rule or row.get("filtered_dependencies") or not row.get("unresolved_dependencies"))
                     and _package_matches(rule_pkg, row.get("package") or ".")
                     for row in rows
                 )
