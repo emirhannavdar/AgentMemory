@@ -1,12 +1,21 @@
 # Project status
 
-Updated **2026-12-25**. Current stable PyPI & Official MCP Registry release **0.3.1** (`16` MCP tools, snapshot `FORMAT = 11`). Phase 2 host validation continues.
+Updated **2026-12-25**. Current stable PyPI & Official MCP Registry release **0.4.0** (16 MCP tools, snapshot `FORMAT = 13`). Phase 2 host validation continues.
 
-## Local 0.4.0 candidate
+## Stable release 0.4.0
 
-[First run](first-run.md) · [Release notes](RELEASE_NOTES.md) · [Publication checklist](stable-release-checklist.md)
+[PyPI](https://pypi.org/project/agentmemory-local/0.4.0/) · [Release and checksums](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.4.0) · [TestPyPI](https://test.pypi.org/project/agentmemory-local/0.4.0/) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.emirhannavdar%2Fagentmemory/versions/0.4.0) · [First run](first-run.md)
 
-The candidate adds a disposable Redis demo, project status, isolated uvx pin upgrades, direct Go and Rust manifest dependency discovery, npm dependency-group transitions, and reproducible synthetic preflight benchmarks. It still exposes 16 MCP tools. Git snapshot format 13 requires a new scan per worktree. Unresolved Cargo workspace aliases remain a coverage gap; a guardrail with no verified match returns `unknown`. Hosted validation and publication are pending.
+The release adds a disposable Redis demo, project status, isolated uvx pin upgrades, direct Go and Rust manifest dependency discovery, npm dependency-group transitions, and reproducible synthetic preflight benchmarks. It exposes 16 MCP tools. Git snapshot format 13 requires a new scan per worktree. Unresolved Cargo workspace aliases remain a coverage gap; a guardrail with no verified match returns `unknown`.
+
+- [Release validation](https://github.com/emirhannavdar/AgentMemory/actions/runs/51781835902) for [f4e0714](https://github.com/emirhannavdar/AgentMemory/commit/f4e07145d730a4145f0ebb1beaa476ea5e102e6c) passed on Ubuntu, Windows and macOS. Each reported 456 passed and 23 skipped in the core suite, with isolated setup and fresh wheel/source installations. [Main CI](https://github.com/emirhannavdar/AgentMemory/actions/runs/51778185257) also passed on all three operating systems and Ubuntu Chromium. The locked audit reported no known vulnerabilities in its results.
+- [TestPyPI](https://github.com/emirhannavdar/AgentMemory/actions/runs/51795702610) and [PyPI](https://github.com/emirhannavdar/AgentMemory/actions/runs/51797204036) published and verified the same pair as GitHub Releases. A fresh production PyPI install on Linux/Python 3.12.16 passed `agentmemory doctor --mcp --json`, including the isolated stdio handshake and required tools.
+- [Registry validation](https://github.com/emirhannavdar/AgentMemory/actions/runs/51797520442) and [publication](https://github.com/emirhannavdar/AgentMemory/actions/runs/51797643880) succeeded. Both the versioned and latest Registry records returned `io.github.emirhannavdar/agentmemory@0.4.0` with `agentmemory-local` over stdio.
+
+```text
+e8e9995171b27cd5a2bdaa356ccefc920d565ad4d96c12af4efa7c261c738a0b  agentmemory_local-0.4.0-py3-none-any.whl
+21e6f176c929e66aa2eb62d752d628e4042fd6133aa1e27ed3281b529f53fb81  agentmemory_local-0.4.0.tar.gz
+```
 
 ## Stable release 0.3.1
 

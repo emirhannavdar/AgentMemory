@@ -9,7 +9,7 @@ uv run --locked agentmemory demo
 uv run --locked agentmemory demo --dashboard
 ```
 
-With the 0.4.0 CLI installed, omit `uv run --locked`. After publication, the one-shot command is
+With the 0.4.0 CLI installed, omit `uv run --locked`. The published one-shot command is
 `uvx --from agentmemory-local==0.4.0 agentmemory demo --dashboard`.
 
 The command creates three real commits in a temporary Git repository. It adds Redis, reverts it, links an example decision to the revert and stages the same dependency again. Preflight must find the original removal and its linked decision. Commit IDs vary. The example rationale comes from the synthetic decision. Git alone cannot tell you why Redis was removed.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### 0.4.0
+## [v0.4.0](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.4.0) - 2026-12-25
 
 - Add an isolated Redis revert demo, Dashboard quick-start guidance and read-only project status with JSON output.
 - Recognize older isolated uvx registrations, preview or apply a version-only upgrade and refuse disabled or custom entries.
