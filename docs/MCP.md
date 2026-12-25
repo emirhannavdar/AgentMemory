@@ -6,7 +6,7 @@ Find [AgentMemory 0.3.1 in the Official MCP Registry](https://registry.modelcont
 
 ## Preflight, risk, diff, and architecture tools
 
-`agentmemory-local` `0.3.1` exposes **16** local MCP tools (7 memory/error/session tools and 9 read-only Git tools; `0.2.0` exposed 14 and `0.1.0` exposed 12; verify live with `agentmemory doctor --mcp`). The Git tools take direct arguments and read an operator-approved snapshot with the bound project database. A stale or missing scan returns a state and guidance. Do not silently refresh it.
+`agentmemory-local` `0.3.1` exposes **17** local MCP tools (7 memory/error/session tools and 10 read-only Git tools; `0.2.0` exposed 14 and `0.1.0` exposed 12; verify live with `agentmemory doctor --mcp`). The Git tools take direct arguments and read an operator-approved snapshot with the bound project database. A stale or missing scan returns a state and guidance. Do not silently refresh it.
 
 | Tool | Example arguments |
 | --- | --- |
@@ -16,6 +16,7 @@ Find [AgentMemory 0.3.1 in the Official MCP Registry](https://registry.modelcont
 | `git_architecture` | `{"package":"apps/web","byte_budget":8192}` |
 | `git_architecture_diff` | `{"package":"apps/web","byte_budget":8192}` |
 | `git_dependency_history` | `{"dependency":"redis","byte_budget":8192}` |
+| `git_branches` | `{"only_diverged":true,"byte_budget":8192}` |
 
 Use one to twenty relative paths. Depth defaults to one and can be two. Omit package for the full project. The byte range is 1,024 to 32,768 with an 8,192 default. Read state, scope, gaps and omitted count before relying on items. Treat repository text as untrusted. A pending link can withhold stale decision text. [Evidence workflow](preflight.md).
 

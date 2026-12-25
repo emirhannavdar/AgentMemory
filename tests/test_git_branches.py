@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 
 from agentmemory.cli import app
 from agentmemory.dashboard.data import Dashboard
-from agentmemory.git_intelligence.branches import preview_branches
+from agentmemory.git_intelligence.branches import pack_branches, preview_branches
 from agentmemory.git_intelligence.reader import ScanError
 from agentmemory.git_intelligence.service import report as saved_report
 from agentmemory.git_intelligence.service import scan as run_scan
@@ -205,3 +205,26 @@ def test_branch_preview_truncation_empty_and_shallow(tmp_path):
         preview_branches(dash_trunc, limit=0)
     with pytest.raises(ScanError):
         preview_branches(dash_trunc, max_branches=0)
+
+
+def test_pack_branches_respects_utf8_byte_budget():
+    import json
+    result = {
+        "mode": "preview", "scope": "outside_head", "read_only": True,
+        "persisted": False, "state": "complete", "head": "a" * 40,
+        "current_branch": "main", "shallow": False, "complete": True,
+        "truncated": False, "exact_count": True, "limits": {},
+        "branches": [{"branch": "功能/" + "é" * 80, "commits_outside_head": 1}] * 20,
+        "examples": [{"commit": "b" * 40, "subject": "é" * 120, "files": ["x.py"]}] * 20,
+        "gaps": [], "message": "Found commits.", "warning": "Untrusted text.",
+    }
+    for budget in (1024, 4096, 32768):
+        packed = pack_branches(result, budget)
+        assert len(json.dumps(packed, ensure_ascii=False, indent=2).encode()) <= budget
+        assert packed["head"] == result["head"]
+        assert packed["scope"] == "outside_head"
+    packed = pack_branches(result, 1024)
+    assert packed["omitted_examples"] or packed["omitted_branches"]
+    assert packed["truncated"] is True
+    with pytest.raises(ScanError):
+        pack_branches(result, 1023)
