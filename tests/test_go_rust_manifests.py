@@ -112,7 +112,9 @@ windows-sys = "0.52"
 unused = "1"
 """,
     )
-    assert "limitation" not in fact
+    # `shared` may have another crate name in the workspace root.
+    assert fact["unresolved_dependencies"] == 1
+    assert "workspace" in fact["limitation"]
     assert fact["dependencies"] == [
         "cc", "forked", "insta", "local", "serde", "serde-json", "shared", "windows-sys",
     ]
@@ -308,6 +310,62 @@ def test_go_module_paths_are_case_sensitive(project, monkeypatch):
     result = analyze_diff(project, target="staged")
     assert [row["dependency"] for row in _rows(result, "reintroduced_change")] == [upper]
     assert [row["outcome"] for row in _rows(result, "guardrail")] == ["violation"]
+
+
+@pytest.mark.parametrize("ecosystem, outcome", [("rust", "unknown"), ("any", "unknown"), ("go", "pass")])
+def test_workspace_alias_is_a_gap_not_a_pass(project, monkeypatch, ecosystem, outcome):
+    from agentmemory.plugins.guardrails import evaluate_guardrails
+
+    monkeypatch.setattr(registry, "registry_path", lambda: project.database.parent / "plugins.db")
+    root = project.directory
+    _put(
+        root,
+        "Cargo.toml",
+        '[workspace]\nmembers = ["demo"]\n\n[workspace.dependencies]\n'
+        'serialization = { package = "serde", version = "1" }\n',
+    )
+    _put(root, "demo/Cargo.toml", _cargo())
+    commit(root, "chore: init")
+    scan(project)
+    scope = scope_key(project.database, project.scope)
+    registry.change(scope, "install", data=_rule(ecosystem, "example.com/serde" if ecosystem == "go" else "serde"))
+    registry.change(scope, "enable", "dep-rule")
+
+    # The unused declaration in the workspace root is neither a use nor a gap.
+    [unused] = evaluate_guardrails(project, include_passing=True)
+    assert unused["outcome"] == "pass"
+
+    _put(root, "demo/Cargo.toml", _cargo("serialization.workspace = true"))
+    for target in ("working_tree", "staged"):
+        if target == "staged":
+            git(root, "add", "-A")
+        result = analyze_diff(project, target=target)
+        assert result["diff_coverage"]["manifest_analysis"] == "partial"
+        assert "unresolved_workspace_dependencies" in result["diff_coverage"]["reasons"]
+        rows = _rows(result, "guardrail")
+        assert [row["outcome"] for row in rows] == ([] if outcome == "pass" else [outcome])
+
+    commit(root, "feat: serialize")
+    scan(project)
+    manifests = {row["path"]: row for row in report(project, kind="manifest")["items"]}
+    assert manifests["demo/Cargo.toml"]["dependencies"] == ["serialization"]
+    assert manifests["demo/Cargo.toml"]["unresolved_dependencies"] == 1
+    [saved] = evaluate_guardrails(project, include_passing=True)
+    assert saved["outcome"] == outcome
+
+
+def test_workspace_dependency_that_matches_by_key_is_still_a_violation(project, monkeypatch):
+    monkeypatch.setattr(registry, "registry_path", lambda: project.database.parent / "plugins.db")
+    root = project.directory
+    _put(root, "Cargo.toml", _cargo())
+    commit(root, "chore: init")
+    scan(project)
+    scope = scope_key(project.database, project.scope)
+    registry.change(scope, "install", data=_rule("rust", "serde"))
+    registry.change(scope, "enable", "dep-rule")
+    _put(root, "Cargo.toml", _cargo("serde = { workspace = true }"))
+    git(root, "add", "-A")
+    assert [row["outcome"] for row in _rows(analyze_diff(project, target="staged"), "guardrail")] == ["violation"]
 
 
 def test_guardrail_names_are_validated_per_ecosystem():

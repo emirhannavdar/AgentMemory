@@ -310,12 +310,23 @@ def evaluate_guardrails(
                     continue
 
                 # Determine whether coverage is sufficient to declare clean/passing.
+                # Unresolved Cargo names only matter to rules that can match a Rust crate.
+                rust_rule = rule_eco in ("any", "rust")
                 diff_manifest_incomplete = bool(
-                    diff_coverage and diff_coverage.get("manifest_analysis") in ("partial", "unavailable")
+                    diff_coverage
+                    and diff_coverage.get("manifest_analysis") in ("partial", "unavailable")
+                    and (
+                        rust_rule
+                        or any(
+                            issue.get("reason") != "unresolved_workspace_dependencies"
+                            for issue in diff_coverage.get("manifest_issues") or [{}]
+                        )
+                    )
                 )
                 saved_manifest_incomplete = any(
                     row.get("kind") == "manifest"
                     and (row.get("filtered_dependencies") or row.get("limitation"))
+                    and (rust_rule or row.get("filtered_dependencies") or not row.get("unresolved_dependencies"))
                     and _package_matches(rule_pkg, row.get("package") or ".")
                     for row in rows
                 )

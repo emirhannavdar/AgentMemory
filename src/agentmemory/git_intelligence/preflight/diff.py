@@ -27,6 +27,7 @@ from ..source import (
     parse_rust_dependencies,
     python_manifest,
     rust_manifest,
+    unresolved_rust_dependencies,
 )
 
 MAX_DIFF_FILES = 20
@@ -55,6 +56,7 @@ MANIFEST_REASON_MESSAGES = {
     "dynamic_dependencies": "Manifest declares dynamic dependencies; static dependency diff is incomplete.",
     "unsupported_dependency_declaration": "Manifest uses an unsupported dependency declaration format.",
     "filtered_dependencies": "Manifest contains dependency declarations filtered by privacy or identifier bounds; dependency diff is incomplete.",
+    "unresolved_workspace_dependencies": "Manifest inherits workspace dependencies whose crate names are set in the workspace root; absence of a crate cannot be verified.",
     "filtered_config_keys": "Manifest contains configuration keys filtered by privacy or identifier bounds; config-key diff is incomplete.",
     "truncated_config_keys": "Manifest exceeds configuration key bounds; config-key diff is incomplete.",
 }
@@ -624,6 +626,15 @@ def read_diff(root: Path, *, target: str, base_ref: str = "") -> dict:
 
         manifests_analyzed += 1
         assert old_deps is not None and new_deps is not None
+        if new_deps and PurePosixPath(path).name == "Cargo.toml":
+            new_bytes = working_bytes if target == "working_tree" else blobs.get(entry["new"])
+            if new_bytes and unresolved_rust_dependencies(tomllib.loads(decode(new_bytes))):
+                reason = "unresolved_workspace_dependencies"
+                manifest_issues.append(
+                    {"path": path, "side": "new", "reason": reason, "message": MANIFEST_REASON_MESSAGES[reason]}
+                )
+                coverage_reasons.add(reason)
+                gaps.add(f"Manifest dependency analysis incomplete ({reason}): {path}")
         ecosystem = manifest_ecosystem(path if new_is_manifest else previous)
         if old_is_manifest and new_is_manifest and manifest_ecosystem(previous) != manifest_ecosystem(path):
             # Cross-ecosystem rename (e.g., package.json -> pyproject.toml): treat as separate remove/add.

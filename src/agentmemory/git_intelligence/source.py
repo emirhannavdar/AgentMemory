@@ -558,6 +558,19 @@ def parse_rust_dependencies(doc):
     return accepted, details, filtered, None
 
 
+def unresolved_rust_dependencies(doc):
+    """Count ``workspace = true`` entries in a parsed Cargo.toml.
+
+    The workspace root may set ``package`` for them, so the key need not be the crate name.
+    """
+    return sum(
+        isinstance(spec, dict) and spec.get("workspace") is True
+        for table in (doc, *doc.get("target", {}).values())
+        for section, _group in _CARGO_SECTIONS
+        for spec in table.get(section, {}).values()
+    )
+
+
 def _valid_config_segment(segment):
     """Validate one structural config key segment without persisting values or secrets."""
     if (
@@ -832,7 +845,15 @@ def rust_manifest(text):
     if error_reason is not None:
         raise ValueError(error_reason)
     package = doc.get("package", {})
-    return _dependency_facts(accepted, details, filtered, package.get("rust-version", ""))
+    result = _dependency_facts(accepted, details, filtered, package.get("rust-version", ""))
+    unresolved = unresolved_rust_dependencies(doc)
+    if unresolved:
+        result["unresolved_dependencies"] = unresolved
+        result.setdefault(
+            "limitation",
+            f"{unresolved} Cargo workspace dependency declaration(s) may be renamed in the workspace root.",
+        )
+    return result
 
 
 def headings(text):

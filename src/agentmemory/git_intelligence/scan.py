@@ -178,6 +178,8 @@ def source_facts(reader, db, project, tree, records, token):
                 reason = "rejected_import"
             elif has_filtered_deps:
                 reason = "filtered_dependencies"
+            elif fact.get("unresolved_dependencies"):
+                reason = "unresolved_workspace_dependencies"
             elif has_filtered_cfg:
                 reason = "filtered_config_keys"
             elif has_truncated_cfg:
