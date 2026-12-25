@@ -16,7 +16,7 @@ Before your first saved conversation, AgentMemory scans local Git history to fla
 
 From a checkout of this repository, run `uv run --locked agentmemory demo --dashboard`. A disposable Git project stages Redis after a revert. Inspect the warning, the removal commit and the linked SQLite decision. For terminal output only, omit `--dashboard`. [First run, status and safe MCP upgrades](docs/first-run.md)
 
-The published installation examples below target 0.3.1. The source preview uses Git snapshot format 12. Refresh older scans once per worktree.
+The published installation examples below target 0.3.1. The source preview uses Git snapshot format 13. Refresh older scans once per worktree.
 
 ### 30-second overview
 

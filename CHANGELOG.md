@@ -2,14 +2,16 @@
 
 ## Unreleased
 
-- Read direct Go (`go.mod`) and Rust (`Cargo.toml`) dependencies in Git scans, dependency history, staged preflight and dependency guardrails (#132). Refresh saved Git scans for format 13.
-
 ### 0.4.0
 
 - Add an isolated Redis revert demo, Dashboard quick-start guidance and read-only project status with JSON output.
 - Recognize older isolated uvx registrations, preview or apply a version-only upgrade and refuse disabled or custom entries.
 - Add setup removal (#167), copyable finding paths (#158), batched portable exports (#164) and guardrail exit codes (#166).
-- Explain search and preflight ranking (#168) and flag reintroduced manifest configuration keys (#172). Refresh saved Git scans for format 12.
+- Explain search and preflight ranking (#168) and flag reintroduced manifest configuration keys (#172).
+- Record npm dependency-group transitions across manifest renames (#152, #169).
+- Add offline synthetic preflight benchmarks with latency, response budgets, coverage and explicit inconclusive results (#124, #170).
+- Clarify MCP isolated stdio checks and checkpoint retry semantics (#161, #163).
+- Read direct Go (`go.mod`) and Rust (`Cargo.toml`) dependencies in Git scans, dependency history, diff preflight and dependency guardrails (#132, #178). Preserve Go module path case and report unresolved Cargo workspace aliases as a coverage gap. Refresh saved Git scans for format 13.
 - Update the locked PyYAML and Typer versions (#174, #175).
 
 ## [v0.3.1](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.3.1) - 2026-12-19
