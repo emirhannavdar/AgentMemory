@@ -1,18 +1,31 @@
-# AgentMemory v0.3.1 — Reliable portable memory and export validation
+# AgentMemory v0.4.0 — Redis demo, project status and expanded Git dependency discovery
 
-Portable exports now check the same limits as the importer before publishing a file. A failed export leaves existing files untouched. The portable v1 format and SHA-256 calculation remain compatible.
+Try `agentmemory demo --dashboard` to see a staged dependency checked against an actual revert in a disposable repository. No agent account or Redis service is needed. The terminal version is `agentmemory demo`.
 
-- Use `agentmemory export --format portable --output bundle.json --json` to read record counts, skipped reviews, file creation status and the digest. Thanks to @k48561276-a11y for PR #157.
-- Choose one of `--format`, `--plugin` or `--installed`. Conflicting options exit with code 2.
-- A portable file can contain up to 5,000 combined records and 8 MiB of UTF-8 JSON. [Check field limits](https://github.com/emirhannavdar/AgentMemory/blob/v0.3.1/docs/database-backup.md#portable-v1-limits) before moving a large project. If a bundle exceeds a limit, keep the original database and make a private full backup.
+## What changed
+
+- `agentmemory status --json` reports project counts, memory health, saved Git coverage and local MCP registrations. It does not report sign-in or live connectivity.
+- Preview a pinned launch update with `agentmemory setup --client codex --uvx --upgrade --dry-run`. Omit `--dry-run` to apply it. The worktree and database binding stay intact. Disabled and custom entries are no longer reported as verified.
+- Git diff preflight detects reintroduced configuration keys in supported manifests. Use `--explain` for search ranking and preflight omissions, and `--fail-on-violation` to return exit code 3 for guardrail violations.
+- Dashboard findings can copy relative paths while preserving a review draft. Portable exports batch evidence reads. Use `setup --remove --dry-run` with a client to preview unregistering it.
+
+- Git scans, dependency history, diff preflight and dependency guardrails include direct Go (`go.mod`) and Rust (`Cargo.toml`) dependencies. Go module names keep their case. Unresolved Cargo workspace aliases are reported as a coverage gap; a dependency guardrail with no verified match returns `unknown` rather than `pass`.
+- npm dependency history records declaration-group changes, including exact manifest renames. Synthetic preflight benchmarks report latency, response budgets and coverage, including inconclusive cases; they are not production accuracy measurements.
+- The MCP setup guide clarifies isolated stdio checks and checkpoint retry semantics.
+
+Thanks to the contributors behind #158, #163, #164, #166, #167, #168, #169, #170, #172 and #178.
 
 ## Upgrade after publication
 
-Back up the database first. Include your custom `--db` if applicable. Run the diagnostic in a Git worktree.
+Back up the database first. For a custom store, use the same `--db` for each project command.
 
 ```sh
-uv tool install --upgrade agentmemory-local==0.3.1
+uv tool install --upgrade agentmemory-local==0.4.0
+agentmemory status
+agentmemory git scan
 agentmemory doctor --mcp --json
 ```
 
-No database migration or Git rescan is required when upgrading from 0.3.0. The 16 MCP tools and snapshot format 11 are unchanged. For existing bundles, preview the import with `agentmemory import bundle.json --dry-run` before applying it. Review conflicts and duplicates before confirming.
+Git snapshot format 13 marks older scans stale. Refresh once per worktree using your previous scan scope. Saved decisions, checkpoints and portable v1 files need no migration. The MCP tool count remains 16. Restart your client after updating its launch configuration.
+
+[First-run and upgrade guide](https://github.com/emirhannavdar/AgentMemory/blob/v0.4.0/docs/first-run.md)

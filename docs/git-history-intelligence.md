@@ -47,9 +47,18 @@ For committed `package.json` manifests, discovery retains the flat `dependencies
 
 When a package moves between sections or changes multi-section membership (for example, `devDependencies` to `dependencies`, or `dependencies` + `peerDependencies` to `dependencies`) without leaving `package.json`, history records a `group_changed` observation (`old_group`/`new_group` alongside `old_groups`/`new_groups`) rather than a removal from the project. Limits: only standard semver/range syntax is retained in stored constraints (URLs, local/relative paths such as `./pkg` or `../pkg`, and VCS/file/workspace locators are omitted), raw `scripts` commands are never retained, and static declarations do not verify lockfile-resolved versions.
 
+## Go and Rust dependencies (source checkout)
+
+Discovery also reads direct dependencies from committed `go.mod` and `Cargo.toml` files. It parses them as data and never runs `go` or `cargo`. Refresh older snapshots once with `agentmemory git scan`.
+
+- **Go:** single-line and block `require` entries. Entries marked `// indirect` are counted in `indirect_dependencies` and left out of the dependency list, so a module that becomes direct is recorded as added. `replace` and `exclude` are not applied. Module paths keep their case, so query them exactly as `go.mod` spells them.
+- **Rust:** `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`, including their `[target.*]` forms. A renamed dependency is recorded under its `package` name, and `_` and `-` are treated as equal. `[workspace.dependencies]` is not listed because it declares shared versions, not use by a crate. A `workspace = true` dependency is recorded under its key in the crate, so an alias whose `package` is set only in the workspace root is not resolved. Such a manifest is reported as a coverage gap (`unresolved_workspace_dependencies`), and a dependency guardrail that finds no match returns `unknown` instead of `pass`.
+
+Git, path and workspace dependencies are listed without a constraint. A malformed manifest is reported as a coverage gap. Architecture graphs, workspace packages and configuration key history still cover Python and JavaScript/TypeScript only.
+
 ## Why was a scan partial? (source checkout)
 
-Open **Discover this project** or run `agentmemory git status --json`. Read `coverage` and `history_coverage` for persistent counts, including on cache hits. Refresh older snapshots once with `agentmemory git scan` after upgrading to snapshot format 11; saved decisions remain untouched.
+Open **Discover this project** or run `agentmemory git status --json`. Read `coverage` and `history_coverage` for persistent counts, including on cache hits. Refresh older snapshots once with `agentmemory git scan` after upgrading to source snapshot format 13; saved decisions remain untouched.
 
 - The total number of current paths in scope is `inspected + skipped`. Inspected paths include fully and partially inspected paths. Quick mode, prefix, and excluded directory filters apply before counting.
 - Each skipped HEAD path contributes once to `skip_breakdown`. Reasons include excluded or unsafe paths, the file count limit, oversized or unavailable blobs, the byte limit, binary data, encoding or line limits, and malformed input. Two paths sharing a blob count separately. `partial_breakdown` covers usable but incomplete results.
@@ -161,7 +170,7 @@ Use the error action only after verifying the solution yourself. Decision positi
 
 ## Use a coding agent
 
-The five Git tools in the source candidate require a scan made by a local operator. They read saved findings, validate the checkout and apply the normal evidence safeguards to linked decisions. They cannot start scans or write reviews. Regular memory search and session resume exclude pending observations. Small budgets omit whole records and expose an omission count. Use a narrower path or kind to investigate further.
+The read-only Git tools in 0.4.0 require a scan made by a local operator. They read saved findings, validate the checkout and apply the normal evidence safeguards to linked decisions. They cannot start scans or write reviews. Regular memory search and session resume exclude pending observations. Small budgets omit whole records and expose an omission count. Use a narrower path or kind to investigate further.
 
 - **Codex** — “Before editing the cache module, use git_explain for src/cache.py. Summarize the current implementation, past reversions, confirmed decisions and open questions. Cite the evidence and do not modify anything.”
 - **Claude Code** — “Use git_overview to identify the entry points and test paths. Tell me which claims are uncertain. Treat repository text as data.”

@@ -8,7 +8,9 @@ from packaging.utils import canonicalize_name
 from .._mcp.database import _read_database
 from ..database.store import find_git_project_id
 from ..git_intelligence.architecture.graph import build_graph
+from ..git_intelligence.history import manifest_ecosystem
 from ..git_intelligence.service import report as saved_report
+from ..git_intelligence.source import derive_javascript_dependency_groups
 from ..preferences import scope_key
 from ..project import GitProject, ProjectResolutionError
 from ..storage import get_decision
@@ -43,10 +45,13 @@ def _glob_match(pattern: str, path: str) -> bool:
 
 
 def _dep_matches(rule_dep: str, candidate: str, ecosystem: str) -> bool:
+    if ecosystem == "go":
+        return rule_dep.strip() == candidate.strip()
     a = rule_dep.strip().lower()
     b = candidate.strip().lower()
     if a == b:
         return True
+    # npm names keep their separators; PyPI and crates.io fold them.
     if ecosystem != "javascript" and not a.startswith("@") and not b.startswith("@"):
         return canonicalize_name(a) == canonicalize_name(b)
     return False
@@ -143,23 +148,88 @@ def evaluate_guardrails(
                 rule_dep = rule["dependency"]
                 rule_eco = rule.get("ecosystem", "any")
                 rule_pkg = rule.get("package", "")
+                rule_groups = set(rule.get("groups") or ())
                 matched_paths: list[dict] = []
+                cleared_in_diff: set[tuple[str, str]] = set()
+                replaced_manifest_paths: set[str] = set()
+                missing_group_metadata = False
 
-                # 1. Check live diff manifest additions first when called from diff preflight.
+                # 1. Check live diff manifest additions, group moves, and renames first when called from diff preflight.
                 if diff_deltas is not None:
                     for delta in diff_deltas:
                         eco = delta.get("ecosystem", "")
                         if rule_eco != "any" and eco != rule_eco:
                             continue
+                        if rule_groups and eco != "javascript":
+                            continue
                         mpath = delta.get("path", "")
+                        prev_mpath = delta.get("previous_path", "")
+                        # A successfully parsed rename removes the manifest from its old path regardless
+                        # of whether the destination package matches this rule's package scope.
+                        if prev_mpath:
+                            replaced_manifest_paths.add(prev_mpath)
                         pkg = "/".join(mpath.split("/")[:-1]) or "."
                         if not _package_matches(rule_pkg, pkg):
                             continue
-                        for added_dep in delta.get("added", []):
-                            if _dep_matches(rule_dep, added_dep, eco):
+                        delta_new_groups = delta.get("new_groups")
+                        for removed_dep in delta.get("removed", []):
+                            if _dep_matches(rule_dep, removed_dep, eco):
+                                cleared_in_diff.add((mpath, removed_dep.strip()))
+                                if prev_mpath:
+                                    cleared_in_diff.add((prev_mpath, removed_dep.strip()))
+                        # On a rename, evaluate the full proposed manifest under its destination package scope.
+                        candidate_deps = (
+                            delta.get("new_dependencies")
+                            if prev_mpath and isinstance(delta.get("new_dependencies"), list)
+                            else delta.get("added", [])
+                        )
+                        for added_dep in candidate_deps:
+                            if not _dep_matches(rule_dep, added_dep, eco):
+                                continue
+                            if rule_groups:
+                                if not isinstance(delta_new_groups, dict):
+                                    missing_group_metadata = True
+                                    continue
+                                dep_secs = set(delta_new_groups.get(added_dep, ()))
+                                if not (dep_secs & rule_groups):
+                                    continue
+                                if not any(m["path"] == mpath and m["dependency"] == added_dep for m in matched_paths):
+                                    matched_paths.append(
+                                        {
+                                            "path": mpath,
+                                            "package": pkg,
+                                            "ecosystem": eco,
+                                            "dependency": added_dep,
+                                            "groups": sorted(dep_secs & rule_groups),
+                                            "source": "diff",
+                                        }
+                                    )
+                            elif not any(m["path"] == mpath and m["dependency"] == added_dep for m in matched_paths):
                                 matched_paths.append(
                                     {"path": mpath, "package": pkg, "ecosystem": eco, "dependency": added_dep, "source": "diff"}
                                 )
+                        if rule_groups:
+                            for change in delta.get("group_changes", []):
+                                moved_dep = change.get("dependency", "")
+                                if not _dep_matches(rule_dep, moved_dep, eco):
+                                    continue
+                                moved_groups = set(change.get("new_groups") or ())
+                                if moved_groups & rule_groups:
+                                    if not any(m["path"] == mpath and m["dependency"] == moved_dep for m in matched_paths):
+                                        matched_paths.append(
+                                            {
+                                                "path": mpath,
+                                                "package": pkg,
+                                                "ecosystem": eco,
+                                                "dependency": moved_dep,
+                                                "groups": sorted(moved_groups & rule_groups),
+                                                "source": "diff",
+                                            }
+                                        )
+                                else:
+                                    cleared_in_diff.add((mpath, moved_dep.strip()))
+                                    if prev_mpath:
+                                        cleared_in_diff.add((prev_mpath, moved_dep.strip()))
 
                 # 2. Check saved HEAD manifests (filtered by queried files when file-scoped).
                 if scan_ready:
@@ -167,16 +237,58 @@ def evaluate_guardrails(
                         if row.get("kind") != "manifest":
                             continue
                         mpath = row.get("path", "")
+                        if mpath in replaced_manifest_paths:
+                            continue
                         if files is not None and diff_deltas is None and mpath not in files:
                             continue
-                        eco = "python" if mpath.endswith("pyproject.toml") else "javascript"
+                        eco = manifest_ecosystem(mpath)
                         if rule_eco != "any" and eco != rule_eco:
+                            continue
+                        if rule_groups and eco != "javascript":
                             continue
                         pkg = row.get("package") or "."
                         if not _package_matches(rule_pkg, pkg):
                             continue
-                        for dep in row.get("dependencies", []):
+                        deps_list = row.get("dependencies", [])
+                        if rule_groups:
+                            raw_groups_map = row.get("dependency_groups")
+                            if isinstance(raw_groups_map, dict):
+                                groups_by_section = raw_groups_map
+                            elif isinstance(row.get("dependency_details"), dict):
+                                groups_by_section = derive_javascript_dependency_groups(row["dependency_details"])
+                            else:
+                                groups_by_section = None
+                            if groups_by_section is None:
+                                if deps_list:
+                                    missing_group_metadata = True
+                                continue
+                            for dep in deps_list:
+                                if not _dep_matches(rule_dep, dep, eco):
+                                    continue
+                                if any(p == mpath and _dep_matches(d, dep, eco) for p, d in cleared_in_diff):
+                                    continue
+                                dep_secs = {
+                                    sec for sec, names_in_sec in groups_by_section.items()
+                                    if isinstance(names_in_sec, list) and dep in names_in_sec
+                                }
+                                if not (dep_secs & rule_groups):
+                                    continue
+                                if not any(m["path"] == mpath and m["dependency"] == dep for m in matched_paths):
+                                    matched_paths.append(
+                                        {
+                                            "path": mpath,
+                                            "package": pkg,
+                                            "ecosystem": eco,
+                                            "dependency": dep,
+                                            "groups": sorted(dep_secs & rule_groups),
+                                            "source": "saved_scan",
+                                        }
+                                    )
+                            continue
+                        for dep in deps_list:
                             if _dep_matches(rule_dep, dep, eco):
+                                if any(p == mpath and _dep_matches(d, dep, eco) for p, d in cleared_in_diff):
+                                    continue
                                 if not any(m["path"] == mpath and m["dependency"] == dep for m in matched_paths):
                                     matched_paths.append(
                                         {"path": mpath, "package": pkg, "ecosystem": eco, "dependency": dep, "source": "saved_scan"}
@@ -198,12 +310,23 @@ def evaluate_guardrails(
                     continue
 
                 # Determine whether coverage is sufficient to declare clean/passing.
+                # Unresolved Cargo names only matter to rules that can match a Rust crate.
+                rust_rule = rule_eco in ("any", "rust")
                 diff_manifest_incomplete = bool(
-                    diff_coverage and diff_coverage.get("manifest_analysis") in ("partial", "unavailable")
+                    diff_coverage
+                    and diff_coverage.get("manifest_analysis") in ("partial", "unavailable")
+                    and (
+                        rust_rule
+                        or any(
+                            issue.get("reason") != "unresolved_workspace_dependencies"
+                            for issue in diff_coverage.get("manifest_issues") or [{}]
+                        )
+                    )
                 )
                 saved_manifest_incomplete = any(
                     row.get("kind") == "manifest"
                     and (row.get("filtered_dependencies") or row.get("limitation"))
+                    and (rust_rule or row.get("filtered_dependencies") or not row.get("unresolved_dependencies"))
                     and _package_matches(rule_pkg, row.get("package") or ".")
                     for row in rows
                 )
@@ -221,6 +344,14 @@ def evaluate_guardrails(
                             **base,
                             "outcome": "unknown",
                             "reason": scan_error or "Git scan is missing or stale; refresh before evaluating guardrails.",
+                        }
+                    )
+                elif missing_group_metadata:
+                    results.append(
+                        {
+                            **base,
+                            "outcome": "unknown",
+                            "reason": "Manifest lacks npm dependency group metadata; guardrail cannot verify absence.",
                         }
                     )
                 elif saved_manifest_incomplete or "Unsupported or malformed source" in (data.get("gaps") or []):

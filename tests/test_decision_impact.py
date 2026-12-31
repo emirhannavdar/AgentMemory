@@ -532,21 +532,21 @@ def test_cli_mcp_parity_unicode_byte_budgets_and_no_git_writes(project, tmp_path
         )
         async with Client(params, read_timeout_seconds=20) as client:
             plain_mcp = await client.call_tool("git_decisions", {"decision_id": dec_id})
-            imp_1024 = await client.call_tool(
-                "git_decisions",
-                {"decision_id": dec_id, "include_impact": True, "byte_budget": 1024},
-            )
-            imp_32768 = await client.call_tool(
-                "git_decisions",
-                {"decision_id": dec_id, "include_impact": True, "byte_budget": 32768},
-            )
-            return plain_mcp, imp_1024, imp_32768
+            by_budget = {
+                budget: await client.call_tool(
+                    "git_decisions",
+                    {"decision_id": dec_id, "include_impact": True, "byte_budget": budget},
+                )
+                for budget in cli_by_budget
+            }
+            return plain_mcp, by_budget
 
-    plain_mcp, imp_1024, imp_32768 = asyncio.run(call_mcp())
-    assert not plain_mcp.is_error and not imp_1024.is_error and not imp_32768.is_error
+    plain_mcp, mcp_by_budget = asyncio.run(call_mcp())
+    assert not plain_mcp.is_error
     assert [i["kind"] for i in plain_mcp.structured_content["items"]] == ["decision"]
 
-    for budget, mcp_reply in ((1024, imp_1024), (32768, imp_32768)):
+    for budget, mcp_reply in mcp_by_budget.items():
+        assert not mcp_reply.is_error
         cli_data = cli_by_budget[budget]
         assert cli_data["items"] == mcp_reply.structured_content["items"]
         assert cli_data["omitted"] == mcp_reply.structured_content["omitted"]

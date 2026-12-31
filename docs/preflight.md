@@ -16,7 +16,7 @@ For MCP, call read-only `git_diff_preflight` with `{"target":"staged","byte_budg
 
 When a saved scan is available, deterministic V1 reintroduction detection checks three observed signals:
 
-- **Dependency reintroduction:** a manifest (`pyproject.toml` or `package.json`) adds a dependency previously removed in scanned history.
+- **Dependency reintroduction:** a manifest (`pyproject.toml`, `package.json`, `go.mod` or `Cargo.toml`) adds a dependency previously removed in scanned history.
 - **Exact reverted blob restoration:** a changed file's Git blob hash matches a blob previously reverted or inverted.
 - **Previously deleted file restoration:** a newly added file path matches a file deleted in an earlier scanned commit.
 
@@ -123,8 +123,6 @@ Open **Git Intelligence → Decisions → Manage evidence**. Choose the link typ
 ```sh
 agentmemory git decisions --file services/catalog.py
 agentmemory git decisions --decision-id 14
-agentmemory git decisions --decision-id 14 --impact --json
-agentmemory git decisions --decision-id 14 --impact --byte-budget 2048 --json
 agentmemory git decisions --commit 87a788a
 agentmemory git evidence add --decision-id 14 --commit 87a788a
 agentmemory git evidence add --decision-id 14 --error-id 8
@@ -132,20 +130,26 @@ agentmemory git evidence add --error-id 8 --file services/catalog.py
 agentmemory git evidence remove --decision-id 14 --error-id 8
 ```
 
-### Historical decision impact (`--impact`)
-
-Pass `--impact` to `agentmemory git decisions` (optionally with `--decision-id`, `--file`, `--commit`, `--byte-budget` 1,024–32,768 UTF-8 bytes, and `--json`), or call the read-only `git_decisions` MCP tool with `{"decision_id":14,"include_impact":true,"byte_budget":8192}`, to inspect what happened to a confirmed decision's linked files and modules after the decision commit using only already saved scan and memory records.
-
-- **Strict separation of evidence:** Each matched decision emits a compact `decision_impact` summary alongside its `decision` record and supporting citations. Post-decision observed history (`observed`: distinct commits, conventional `fix` commits, explicit `revert` commits, exact renames, deletions, non-binary line churn, and linked Error Memory entries) is kept strictly separate from inferred signals (`inferred`: exact-blob `possible_inversions`, current static module/package `dependents`, current `cycles`, and `new_cycles` compared against a compatible `git_previous_scan` baseline when present). Co-occurring history does not prove causality.
-- **Explicit unknown and partial coverage:** Decisions with no Git commit evidence, no linked files, or a decision commit outside the saved scan window report `coverage: "unknown"` with explicit `gaps` and `null` post-decision counts rather than zero impact. Shallow clones, quick or narrowed scans, merges in the post-decision window, truncated/excluded changes, or incomplete import/cycle baselines report `coverage: "partial"` with the corresponding gaps.
-- **Exact rename chains and path-reuse isolation:** Forward tracking follows exact `R100` renames verified against saved `git_lineage` and explicitly stops at file deletion or path reuse, so commits, errors, dependents, and cycles on a later unrelated file at the same path are excluded (`reused_excluded` / `path_reused`). When an exact rename lands on a name previously used by another file, manual error links on that name cannot identify which file they refer to. The report omits those links and keeps reviews tied to matching commits.
-- **Read-only guarantees:** Reading decision impact never runs Git commands for impact calculation, triggers implicit scans, or writes to SQLite. Stale decisions (`needs_review`) continue to withhold prior decision text.
-
 ![Decision evidence with the paths and revisions that need review](assets/rc4-decisions.png)
 
 The current decision can link to several commits and errors. Editing it freezes the old links under the prior revision and marks carried links for review. Reconfirm each relevant link or remove it. A full hash can remove an unreachable commit. Direct file evidence takes precedence over other files in a linked commit. A commit-only link maps to paths visible in the saved window. Editing a decision does not rerun any tests.
 
 Archiving hides decisions from active reports. Purging a decision or deleting an error removes its corresponding links. Clearing discovery leaves these explicit links intact and removes the derived scan and its finding reviews. Keep a full [database backup](database-backup.md) before upgrading. A backup contains plaintext project data.
+
+## Historical decision impact
+
+The source checkout adds `--impact` and the read-only `git_decisions` MCP tool. These options are unreleased. Both use the saved scan without refreshing it or changing the project database.
+
+```sh
+agentmemory git decisions --decision-id 14 --impact --json
+agentmemory git decisions --file services/catalog.py --impact --byte-budget 2048 --json
+```
+
+For MCP, call `git_decisions` with `{"decision_id":14,"include_impact":true,"byte_budget":8192}`. Filter by file, commit or decision ID. The CLI is unbudgeted by default. MCP defaults to 8,192 bytes. Either accepts a budget of 1,024–32,768 UTF-8 bytes. Check `omitted` before interpreting missing records.
+
+- `observed` counts distinct commits, conventional fixes, explicit reverts, exact renames, deletions, non-binary line churn and linked errors. Following an exact rename stops at deletion or path reuse. If another file previously occupied a rename destination, a manual error link to that path is ambiguous. The report excludes it and keeps reviews tied to matching commits.
+- `inferred` covers possible inversions, current dependents and cycles. `new_cycles` compares against a compatible previous scan when available. Later activity alone cannot establish a cause.
+- Check `coverage` and `gaps` on each `decision_impact` record. Missing commit or file evidence and commits outside the scan window yield `unknown` coverage and `null` history counts. Shallow, narrowed or quick scans, merges and incomplete parsing can limit coverage. A decision that needs review still withholds its prior text.
 
 ## Limits
 

@@ -7,7 +7,19 @@ from pathlib import PurePosixPath
 
 from .reader import ScanError, allowed, decode, safe
 
-MANIFESTS = {"pyproject.toml", "package.json"}
+MANIFEST_ECOSYSTEMS = {
+    "pyproject.toml": "python",
+    "package.json": "javascript",
+    "go.mod": "go",
+    "Cargo.toml": "rust",
+}
+MANIFESTS = frozenset(MANIFEST_ECOSYSTEMS)
+# Configuration key history is only extracted from these ecosystems' manifests.
+CONFIG_KEY_ECOSYSTEMS = frozenset({"python", "javascript"})
+
+
+def manifest_ecosystem(path: str) -> str:
+    return MANIFEST_ECOSYSTEMS.get(PurePosixPath(path).name, "")
 
 
 def window(reader, head, limit):
@@ -219,8 +231,8 @@ def timeline(
                     return True
                 return bool(manifest_config_complete.get((path, key), False))
 
-            ecosystem = "python" if PurePosixPath(path).name == "pyproject.toml" else "javascript"
-            if manifest_config_keys is not None:
+            ecosystem = manifest_ecosystem(path)
+            if manifest_config_keys is not None and ecosystem in CONFIG_KEY_ECOSYSTEMS:
                 old_cfg, new_cfg = config_keys_for(f["old"]), config_keys_for(f["new"])
                 if old_cfg is None or new_cfg is None:
                     gaps.add("Incomplete config key history")

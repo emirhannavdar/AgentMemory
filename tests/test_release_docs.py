@@ -145,15 +145,17 @@ def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path, monkeyp
 
     server = build_server(ROOT, tmp_path / "unused.sqlite3", diagnostic=True)
     live_tools = {tool.name for tool in server._tool_manager.list_tools()}
-    v020_tools = {"git_architecture", "git_diff_preflight"}
-    v031_tools = {"git_architecture_diff", "git_dependency_history"}
-    source_only = {"git_decisions"}
     assert live_tools == set(TOOLS) == EXPECTED_TOOLS
-    assert v020_tools <= live_tools
-    assert v031_tools <= live_tools
-    assert source_only <= live_tools
     assert len(live_tools) == 17
-    assert len(live_tools) - len(source_only) == 16  # Published PyPI 0.3.1 tool count.
+
+    # The README's installation table still describes the published 0.4.0 server.
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    table = readme.split("### Connect an agent", 1)[1].split("\n### ", 1)[0]
+    published_tools = set(re.findall(r"`((?:memory|error|session|git)_[a-z_]+)`", table))
+    assert len(published_tools) == 16
+    assert published_tools < live_tools
+    assert live_tools - published_tools == {"git_decisions"}
+    assert not any("git_decisions" in line and "PyPI `0.4.0`" in line for line in readme.splitlines())
 
     stale_pattern = re.compile(r"\b(?:13|thirteen)\b[^.\n]{0,40}\btools?\b", re.IGNORECASE)
     for rel in (
@@ -167,24 +169,27 @@ def test_mcp_tool_counts_and_release_boundaries_are_consistent(tmp_path, monkeyp
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert not stale_pattern.search(text), f"Stale 13-tool claim found in {rel}"
 
-    # Public docs keep the current package version's MCP tool set consistent.
-    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    pkg_version = pyproject["project"]["version"]
+    pypi_readme = (ROOT / "docs/PYPI.md").read_text(encoding="utf-8")
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert f"agentmemory-local=={project['version']}" in pypi_readme
+    assert set(re.findall(r"`(git_[a-z_]+)`", pypi_readme)) == {
+        name for name in published_tools if name.startswith("git_")
+    }
     for rel in ("README.md", "docs/MCP.md", "docs/PROJECT_STATUS.md", "docs/PYPI.md"):
         text = (ROOT / rel).read_text(encoding="utf-8")
-        assert "git_architecture" in text and "git_diff_preflight" in text, rel
-        if pkg_version.startswith("0.2."):
-            assert re.search(r"\b(?:14|fourteen)\b", text, re.IGNORECASE), rel
-        else:
-            assert re.search(r"\b(?:16|sixteen)\b", text, re.IGNORECASE), rel
-            for tool_name in v031_tools:
-                assert tool_name in text, (rel, tool_name)
-    mcp_doc = (ROOT / "docs/MCP.md").read_text(encoding="utf-8")
-    assert "git_decisions" in mcp_doc and re.search(r"\b17\b", mcp_doc)
+        assert re.search(r"\b0\.4\.0\b.*\b16\b", text), rel
+        for name in ("git_architecture", "git_diff_preflight", "git_architecture_diff", "git_dependency_history"):
+            assert name in text, (rel, name)
+    for rel in ("docs/PYPI.md", "docs/RELEASE_NOTES.md"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "git_decisions" not in text, rel
+        assert re.search(r"\b16\b", text), rel
 
-    pypi_readme = (ROOT / "docs/PYPI.md").read_text(encoding="utf-8")
-    if pkg_version.startswith("0.2."):
-        for unreleased_tool in v031_tools:
-            assert unreleased_tool not in pypi_readme, unreleased_tool
-    else:
-        assert f"agentmemory-local=={pkg_version}" in pypi_readme
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    unreleased, released = changelog.split("## Unreleased", 1)[1].split("\n## ", 1)
+    assert "git_decisions" in unreleased
+    assert "git_decisions" not in released
+    for rel in ("docs/MCP.md", "docs/PROJECT_STATUS.md", "docs/ci.md"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "git_decisions" in text, rel
+        assert re.search(r"\b17 MCP tools\b", text), rel
