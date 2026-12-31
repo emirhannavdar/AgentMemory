@@ -809,3 +809,42 @@ def test_manual_links_when_renaming_onto_a_vacated_path(project, linked, expecte
     result = analyze(project, "decisions", decision_id=decision, include_impact=True)
     assert _impact_for(result, decision)["observed"]["errors"] == expected + 1
     assert reviewed["record"] in {row["error_id"] for row in _by_kind(result, "error")}
+
+
+@pytest.mark.parametrize("other_file", [False, True])
+def test_manual_link_when_a_file_returns_to_its_old_name(project, other_file):
+    root = project.directory
+    a, b = root / "a.py", root / "b.py"
+    a.write_text("FEATURE = 1\n", encoding="utf-8")
+    commit(root, "feat: add a module")
+    scan(project)
+    with closing(sqlite3.connect(project.database)) as db, db:
+        pid = find_git_project_id(db, project.scope)
+        decision = add_decision(
+            db,
+            project_id=pid,
+            title="Track feature A",
+            body="Follow the original module",
+            evidence=capture_evidence(root, [Path("a.py")]),
+        )
+        error = save_error(db, pid, "Manual link", "Path only")
+    change(project, action="add", error_id=error, file="a.py")
+
+    a.rename(b)
+    commit(root, "refactor: move a.py to b.py")
+    if other_file:
+        a.write_text("UNRELATED = 2\n", encoding="utf-8")
+        commit(root, "feat: reuse the name for another file")
+        a.unlink()
+        commit(root, "chore: remove unrelated file")
+    b.rename(a)
+    commit(root, "refactor: return the original module to a.py")
+    scan(project)
+
+    result = analyze(project, "decisions", decision_id=decision, include_impact=True)
+    observed = _impact_for(result, decision)["observed"]
+    assert observed["renames"] == 2
+    assert observed["errors"] == (0 if other_file else 1)
+    lineage = _by_kind(result, "decision_lineage")[0]
+    assert lineage["current_path"] == "a.py"
+    assert lineage.get("path_reused", False) is other_file

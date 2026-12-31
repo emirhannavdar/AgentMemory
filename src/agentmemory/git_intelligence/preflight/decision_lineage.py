@@ -86,6 +86,7 @@ def trace_file(idx: dict, orig_path: str, post_commits: list[str], post_commit_s
     active_pairs: set[tuple[str, str]] = set()
     lineage_paths: set[str] = {orig_path}
     retired_paths: set[str] = set()
+    arrivals: set[tuple[str, str]] = set()
     gaps: list[str] = []
     saw_merge = False
 
@@ -96,8 +97,8 @@ def trace_file(idx: dict, orig_path: str, post_commits: list[str], post_commit_s
     for oid in post_commits:
         changes = changes_by_commit.get(oid, ())
         if retired_paths:
-            reused_paths.update(
-                row["path"] for row in changes
+            arrivals.update(
+                (oid, row["path"]) for row in changes
                 if row["path"] in retired_paths and (row["action"] == "A" or row["action"].startswith("R"))
             )
         if current is None:
@@ -140,6 +141,7 @@ def trace_file(idx: dict, orig_path: str, post_commits: list[str], post_commit_s
             active_pairs.add((oid, new_path))
             rename_chain.append({"previous_path": current, "path": new_path, "commit": oid})
             retired_paths.add(current)
+            retired_paths.discard(new_path)
             if renames_in or any(r["action"] == "A" and r["path"] == current for r in direct):
                 reused_paths.add(current)
             current = new_path
@@ -226,6 +228,9 @@ def trace_file(idx: dict, orig_path: str, post_commits: list[str], post_commit_s
                 if current is not None and chain.get("stop") in ("ambiguous path", "missing or ambiguous history"):
                     gaps.append("Incomplete rename lineage")
 
+    # An exact rename can return to an old name. Only arrivals outside this
+    # file's own history make a path-only link ambiguous.
+    reused_paths.update(path for _, path in arrivals - active_pairs)
     lineage_paths -= _ambiguous_destinations(idx, rename_chain, current)
     return {
         "original_path": orig_path,
