@@ -760,9 +760,8 @@ def test_multi_decision_priority_workspace_dependents_and_rename_onto_deleted_pa
     assert bad_path.is_error and bad_commit.is_error and bad_budget.is_error
 
 
-@pytest.mark.parametrize("linked, expected", [("a.py", 1), ("b.py", 0)])
 @pytest.mark.parametrize("vacate", ["delete", "rename"])
-def test_manual_links_when_renaming_onto_a_vacated_path(project, linked, expected, vacate):
+def test_manual_links_when_renaming_onto_a_vacated_path(project, vacate):
     root = project.directory
     a, b = root / "a.py", root / "b.py"
     a.write_text("FEATURE = 1\n", encoding="utf-8")
@@ -778,8 +777,10 @@ def test_manual_links_when_renaming_onto_a_vacated_path(project, linked, expecte
             body="Only a.py is evidence",
             evidence=capture_evidence(root, [Path("a.py")]),
         )
-        error = save_error(db, pid, "Manual link", "Path only")
-    change(project, action="add", error_id=error, file=linked)
+        feature_error = save_error(db, pid, "Feature link", "Path only")
+        legacy_error = save_error(db, pid, "Legacy link", "Path only")
+    change(project, action="add", error_id=feature_error, file="a.py")
+    change(project, action="add", error_id=legacy_error, file="b.py")
 
     if vacate == "delete":
         b.unlink()
@@ -792,7 +793,8 @@ def test_manual_links_when_renaming_onto_a_vacated_path(project, linked, expecte
     result = analyze(project, "decisions", decision_id=decision, include_impact=True)
     impact = _impact_for(result, decision)
     assert impact["coverage"] == "complete"
-    assert impact["observed"]["errors"] == expected
+    assert impact["observed"]["errors"] == 1
+    assert {row["error_id"] for row in _by_kind(result, "error")} == {feature_error}
     assert _by_kind(result, "decision_lineage")[0]["lineage"] == [
         {"previous_path": "a.py", "path": "b.py", "commit": move}
     ]
@@ -807,8 +809,8 @@ def test_manual_links_when_renaming_onto_a_vacated_path(project, linked, expecte
     )
     reviewed = review(project, finding["id"], "error", "Feature bug", "After the move")
     result = analyze(project, "decisions", decision_id=decision, include_impact=True)
-    assert _impact_for(result, decision)["observed"]["errors"] == expected + 1
-    assert reviewed["record"] in {row["error_id"] for row in _by_kind(result, "error")}
+    assert _impact_for(result, decision)["observed"]["errors"] == 2
+    assert {row["error_id"] for row in _by_kind(result, "error")} == {feature_error, reviewed["record"]}
 
 
 @pytest.mark.parametrize("other_file", [False, True])
