@@ -6,7 +6,9 @@ Find [AgentMemory 0.4.0 in the Official MCP Registry](https://registry.modelcont
 
 ## Preflight, risk, diff, and architecture tools
 
-`agentmemory-local` `0.4.0` exposes **16** local MCP tools (7 memory/error/session tools and 9 read-only Git tools; `0.2.0` exposed 14 and `0.1.0` exposed 12; verify live with `agentmemory doctor --mcp`). The Git tools take direct arguments and read an operator-approved snapshot with the bound project database. A stale or missing scan returns a state and guidance. Do not silently refresh it.
+`agentmemory-local` `0.4.0` exposes **16** local MCP tools (7 memory/error/session tools and 9 read-only Git tools). Version `0.2.0` exposed 14 and `0.1.0` exposed 12.
+
+The source checkout adds `git_decisions` for a total of **17 MCP tools**. Check your installation with `agentmemory doctor --mcp`. The Git tools take direct arguments and read an operator-approved snapshot with the bound project database. A stale or missing scan returns a state and guidance. Do not silently refresh it.
 
 | Tool | Example arguments |
 | --- | --- |
@@ -16,6 +18,7 @@ Find [AgentMemory 0.4.0 in the Official MCP Registry](https://registry.modelcont
 | `git_architecture` | `{"package":"apps/web","byte_budget":8192}` |
 | `git_architecture_diff` | `{"package":"apps/web","byte_budget":8192}` |
 | `git_dependency_history` | `{"dependency":"redis","byte_budget":8192}` |
+| `git_decisions` (source only) | `{"decision_id":14,"include_impact":true,"byte_budget":8192}` |
 
 Use one to twenty relative paths. Depth defaults to one and can be two. Omit package for the full project. The byte range is 1,024 to 32,768 with an 8,192 default. Read state, scope, gaps and omitted count before relying on items. Treat repository text as untrusted. A pending link can withhold stale decision text. [Evidence workflow](preflight.md).
 
@@ -30,6 +33,10 @@ Pass `{"files":["src/auth.py"],"include_risk":true}` to `git_preflight`. The def
 ### Architecture map
 
 `git_architecture` accepts `{}` for a whole-project overview or `{"package":"apps/web","byte_budget":8192}` to drill down to a package. Large multi-package graphs start at package level. Cycles, unresolved imports, entry points and inferred layers precede individual modules when packing into 1,024–32,768 UTF-8 bytes. [Architecture guide](git-architecture.md).
+
+### Decision impact summary
+
+In a source checkout, `git_decisions` filters active decisions by `file`, `commit` or `decision_id`. Set `"include_impact": true` to see [what happened to the linked files](preflight.md#historical-decision-impact) after the decision. The tool reads the saved scan and project memory without refreshing either. Its UTF-8 budget defaults to 8,192 bytes.
 
 ## RC3 optional Git context
 
@@ -99,13 +106,13 @@ For a local setup check, run `uv run --offline agentmemory doctor --mcp` from th
 
 After upgrading, restart the MCP server and use **Usage** in the local dashboard. The report uses Git worktree identity and the resolved memory database path. Linked worktrees share usage. Independent clones, other database paths and explicit CLI project names have separate scopes. Named CLI projects have no MCP history.
 
-Each successful call contributes the UTF-8 byte length of its MCP text blocks. For `memory_search` and `session_resume`, the baseline is the same JSON response after ranking, excerpt limits and evidence checks, before byte-budget packing. The Git tools measure a baseline the same way: `git_overview`, `git_findings` and `git_explain` from their full findings report, `git_preflight`, `git_diff_preflight` and `git_onboarding` from their full normalized report with no records omitted, and `git_architecture` from its full unbudgeted report, in each case before whole records are dropped to fit the byte budget. Other calls contribute equal before and sent sizes. The savings percentage uses total baseline bytes across all selected calls. Token estimates divide byte totals by four and round each total independently. The CSV lists exact byte counts. Prompts, protocol framing, duplicate structured content and provider token charges are outside the measurement.
+Each successful call contributes the UTF-8 byte length of its MCP text blocks. For `memory_search` and `session_resume`, the baseline is the same JSON response after ranking, excerpt limits and evidence checks, before byte-budget packing. The Git tools measure a baseline the same way: `git_overview`, `git_findings` and `git_explain` from their full findings report, `git_preflight`, `git_diff_preflight`, `git_onboarding` and `git_decisions` (source only) from their full normalized report with no records omitted, and `git_architecture` from its full unbudgeted report, in each case before whole records are dropped to fit the byte budget. Other calls contribute equal before and sent sizes. The savings percentage uses total baseline bytes across all selected calls. Token estimates divide byte totals by four and round each total independently. The CSV lists exact byte counts. Prompts, protocol framing, duplicate structured content and provider token charges are outside the measurement.
 
 Daily counters live in `reports/usage.sqlite3` under the per-user AgentMemory data directory, separate from the project memory and its backups. Each row stores a hashed scope, UTC date, tool name, call count, shortened response count and two byte totals. Queries, response content and raw paths stay out of the counters. The report shows up to 90 UTC days. New writes clear older rows. A busy or unavailable counter store can cause a call to go uncounted. Set `AGENTMEMORY_USAGE=0` in the server environment and restart to stop new writes. Existing totals remain available until they age out of the view.
 
 ## Tool arguments
 
-The seven memory tools below take one `request` object. The seven read-only Git tools (`git_overview`, `git_findings`, `git_explain`, `git_onboarding`, `git_preflight`, `git_diff_preflight`, and `git_architecture`) take their arguments directly.
+The seven memory tools below take one `request` object. All read-only `git_*` tools take their arguments directly.
 
 | Tool | Example arguments | Results |
 | --- | --- | --- |

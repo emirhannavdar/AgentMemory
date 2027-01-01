@@ -136,6 +136,21 @@ The current decision can link to several commits and errors. Editing it freezes 
 
 Archiving hides decisions from active reports. Purging a decision or deleting an error removes its corresponding links. Clearing discovery leaves these explicit links intact and removes the derived scan and its finding reviews. Keep a full [database backup](database-backup.md) before upgrading. A backup contains plaintext project data.
 
+## Historical decision impact
+
+The source checkout adds `--impact` and the read-only `git_decisions` MCP tool. These options are unreleased. Both use the saved scan without refreshing it or changing the project database.
+
+```sh
+agentmemory git decisions --decision-id 14 --impact --json
+agentmemory git decisions --file services/catalog.py --impact --byte-budget 2048 --json
+```
+
+For MCP, call `git_decisions` with `{"decision_id":14,"include_impact":true,"byte_budget":8192}`. Filter by file, commit or decision ID. The CLI is unbudgeted by default. MCP defaults to 8,192 bytes. Either accepts a budget of 1,024–32,768 UTF-8 bytes. Check `omitted` before interpreting missing records.
+
+- `observed` counts distinct commits, conventional fixes, explicit reverts, exact renames, deletions, non-binary line churn and linked errors. Following an exact rename stops at deletion or path reuse. If another file previously occupied a rename destination, a manual error link to that path is ambiguous. The report excludes it and keeps reviews tied to matching commits.
+- `inferred` covers possible inversions, current dependents and cycles. `new_cycles` compares against a compatible previous scan when available. Later activity alone cannot establish a cause.
+- Check `coverage` and `gaps` on each `decision_impact` record. Missing commit or file evidence and commits outside the scan window yield `unknown` coverage and `null` history counts. Shallow, narrowed or quick scans, merges and incomplete parsing can limit coverage. A decision that needs review still withholds its prior text.
+
 ## Limits
 
 Use the same project, worktree and database as the scan. Named projects have no Git context. A stale scan needs a local refresh. Review scope, gaps and omission counts before acting. Scans use committed HEAD history, with working files checked separately for evidence freshness. Shallow or restricted scans can miss earlier changes. The agent may send retrieved material to its provider. Avoid confidential data in all saved records.

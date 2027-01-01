@@ -2,6 +2,10 @@
 
 Updated **2026-12-25**. Current stable PyPI & Official MCP Registry release **0.4.0** (16 MCP tools, snapshot `FORMAT = 13`). Phase 2 host validation continues.
 
+## Unreleased
+
+The source checkout has 17 MCP tools. The new [`git_decisions` tool](MCP.md#decision-impact-summary) and [`git decisions --impact`](preflight.md#historical-decision-impact) use saved scans to report changes after a decision. The published 0.4.0 package keeps its existing tool set.
+
 ## Stable release 0.4.0
 
 [PyPI](https://pypi.org/project/agentmemory-local/0.4.0/) · [Release and checksums](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.4.0) · [TestPyPI](https://test.pypi.org/project/agentmemory-local/0.4.0/) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.emirhannavdar%2Fagentmemory/versions/0.4.0) · [First run](first-run.md)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `agentmemory git decisions --impact` and the read-only `git_decisions` MCP tool (#121). The source checkout now exposes 17 MCP tools. The published 0.4.0 package still has 16.
+
 ## [v0.4.0](https://github.com/emirhannavdar/AgentMemory/releases/tag/v0.4.0) - 2026-12-25
 
 - Add an isolated Redis revert demo, Dashboard quick-start guidance and read-only project status with JSON output.
